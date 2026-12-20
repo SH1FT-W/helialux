@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 26.12.1 – 20.12.2026
 
 - Setup and "Reconfigure" accept an address copied from the browser (`http://192.0.2.10/`): only host and port are
   stored, and `https://` sets the protocol. Before, the lamp was not found.
