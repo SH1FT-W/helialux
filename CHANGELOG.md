@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 26.12.2 – 20.12.2026
 
 - New button **Back to profile** (`button.<tank>_resume_profile`): ends the manual colour or daytime simulation and
   hands the lamp back to its own profile in one press. It also works after a lamp restart lost the manual colour,
