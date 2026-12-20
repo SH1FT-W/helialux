@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `helialux.set_channels` without any channel (for example only `transition`) is refused with a clear message.
+  Before, it wrote the current values, which started the manual colour and froze the profile.
+- `helialux.set_profile`: a new name with a character the lamp cannot store (`& = [ ] ;` or quotes) names those
+  characters in the error, instead of "does not match the expected pattern".
+- Action descriptions explain the cloud values 0 to 3 of `set_profile` and that `set_channels` needs one channel,
+  in all four languages.
+- README and project page: what is new in 26.12, the daytime simulation start is given in hours (14.5 = 14:30).
+
 ## 26.12.2 – 20.12.2026
 
 - New button **Back to profile** (`button.<tank>_resume_profile`): ends the manual colour or daytime simulation and

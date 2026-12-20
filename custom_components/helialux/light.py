@@ -24,10 +24,12 @@ from homeassistant.components.light import (
     LightEntityFeature,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import HeliaLuxConfigEntry
 from .api import HeliaLuxProfile
+from .const import DOMAIN
 from .entity import HeliaLuxEntity
 
 PARALLEL_UPDATES = 0
@@ -120,6 +122,9 @@ class HeliaLuxLight(HeliaLuxEntity, LightEntity):
 
     async def async_set_channels(self, transition: float | None = None, **channels: int) -> None:
         """Dienst helialux.set_channels: Kanäle in %, nicht genannte bleiben wie sie sind."""
+        if not channels:
+            # Writing the current levels would start the manual color and freeze the profile.
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_channels")
         levels = list(self._levels)
         for index, color in enumerate(("white", "blue", "green", "red")[: len(levels)]):
             if color in channels:

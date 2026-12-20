@@ -242,6 +242,9 @@
     },
     "bad_points": {
       "message": "Points invalides : chaque heure une seule fois, au plus {max} points, 00:00 et 23:59 compris."
+    },
+    "no_channels": {
+      "message": "Indiquez au moins un canal. Sans canal, la rampe quitterait son profil et garderait la couleur actuelle."
     }
   },
   "issues": {
@@ -257,7 +260,7 @@
   "services": {
     "set_channels": {
       "name": "Régler les canaux",
-      "description": "Règle directement le blanc, le bleu, le vert et le rouge en pourcentage. Les canaux non indiqués restent inchangés.",
+      "description": "Règle directement le blanc, le bleu, le vert et le rouge en pourcentage. Les canaux non indiqués restent inchangés. Au moins un canal.",
       "fields": {
         "white": {
           "name": "Blanc",
@@ -305,7 +308,7 @@
         },
         "points": {
           "name": "Points",
-          "description": "Liste d'heure (HH:MM), blanc, bleu, vert, rouge (0–100 %), avec en option clouds et cloud_motion (0–3). Au plus 16 points. Sans valeurs de nuages, le profil garde son réglage de nuages actuel."
+          "description": "Liste d'heure (HH:MM), blanc, bleu, vert, rouge (0–100 %), avec en option clouds et cloud_motion (0–3) (0 désactivé, 1 léger ou lent, 2 moyen, 3 fort ou rapide). Au plus 16 points. Sans valeurs de nuages, le profil garde son réglage de nuages actuel."
         }
       }
     }

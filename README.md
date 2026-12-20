@@ -31,7 +31,7 @@ The lamp plays its own profile. Home Assistant writes that profile, or takes ove
 | Clouds from weather | Active profile, on change and at most every 30 minutes | Last clouds stay |
 | Manual colour, sliders, transitions | The lamp's colour simulation, held by Home Assistant | Runs out, then the profile takes over |
 
-**New in 26.11:** its own domain next to MrSleeps' integration, and the lamp is discovered on the network and follows a new IP address by itself. Every change is in the [changelog](CHANGELOG.md).
+**New in 26.12:** a **Back to profile** button that hands the lamp back to its own profile in one press, a **Reload profiles** button, Dutch and French, and setup accepts an address copied from the browser. Every change is in the [changelog](CHANGELOG.md).
 
 <a id="get-started"></a><a id="install"></a><a id="set-up"></a>
 ## Get started
@@ -80,7 +80,7 @@ IDs for a tank named "Trigon 190". Names are in English, German, Dutch and Frenc
 | `switch.trigon_190_sun_cycle` + `time.trigon_190_sun_earliest`, `_sun_latest` | Morning and evening of the profile follow sunrise and sunset, within earliest and latest |
 | `switch.trigon_190_acclimatization` + `number.trigon_190_acclim_start`, `_acclim_weeks` | The profile starts dimmed (10 to 100 %) and reaches full brightness after 1 to 12 weeks |
 | `switch.trigon_190_weather_clouds` | Clouds from weather: condition or cloud coverage sets the strength, wind the motion |
-| `switch.trigon_190_manual_daytime_simulation` + `number.trigon_190_daytime_simulation_position`, `_manual_daytime_simulation_duration` | Play the profile in fast motion from a start time |
+| `switch.trigon_190_manual_daytime_simulation` + `number.trigon_190_daytime_simulation_position`, `_manual_daytime_simulation_duration` | Play the profile in fast motion from a start time, given in hours (14.5 = 14:30) |
 | `number.trigon_190_manual_color_simulation_duration` | Duration the colour simulation is started with |
 | `sensor.trigon_190_white`, `_blue`, `_green`, `_red` | Channel values in % |
 | `sensor.trigon_190_device_time`, `_profiles` | Lamp clock, number of profiles |
@@ -115,7 +115,7 @@ data:
 <details>
 <summary>Set channels in percent with <code>helialux.set_channels</code></summary>
 
-Missing channels stay as they are.
+Missing channels stay as they are; give at least one.
 
 ```yaml
 action: helialux.set_channels

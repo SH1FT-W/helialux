@@ -837,3 +837,27 @@ async def test_reload_profiles_button(hass: HomeAssistant, setup, lamp: FakeLamp
     assert "Renamed" not in hass.states.get("select.trigon_190_profil").attributes["options"]
     await hass.services.async_call("button", "press", {"entity_id": "button.trigon_190_reload_profiles"}, blocking=True)
     assert "Renamed" in hass.states.get("select.trigon_190_profil").attributes["options"]
+
+
+async def test_set_channels_without_channel_keeps_profile(hass: HomeAssistant, setup, lamp: FakeLamp):
+    """set_channels with only a transition (or nothing) must not freeze the profile in a manual color."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    await hass.services.async_call("button", "press", {"entity_id": "button.trigon_190_resume_profile"}, blocking=True)
+    assert not lamp.csim
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "set_channels", {"entity_id": LIGHT, "transition": 60}, blocking=True)
+    assert err.value.translation_key == "no_channels"
+    assert not lamp.csim
+
+
+async def test_set_profile_bad_name_is_readable(hass: HomeAssistant, setup, lamp: FakeLamp):
+    """A forbidden character in the new profile name gives a plain message, not a regular expression."""
+    import voluptuous as vol
+
+    with pytest.raises(vol.Invalid) as err:
+        await hass.services.async_call(
+            DOMAIN, "set_profile", {"entity_id": LIGHT, "name": "a&b", "points": [{"time": "10:00"}]}, blocking=True
+        )
+    assert "regular expression" not in str(err.value)
+    assert "&" in str(err.value)

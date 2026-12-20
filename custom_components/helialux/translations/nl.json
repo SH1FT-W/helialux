@@ -242,6 +242,9 @@
     },
     "bad_points": {
       "message": "Ongeldige punten: elke tijd maar één keer, hooguit {max} punten inclusief 00:00 en 23:59."
+    },
+    "no_channels": {
+      "message": "Geef ten minste één kanaal op. Zonder kanaal zou de lamp haar profiel verlaten en de huidige kleur vasthouden."
     }
   },
   "issues": {
@@ -257,7 +260,7 @@
   "services": {
     "set_channels": {
       "name": "Kanalen instellen",
-      "description": "Stelt wit, blauw, groen en rood direct in procenten in. Kanalen die niet worden opgegeven, blijven zoals ze zijn.",
+      "description": "Stelt wit, blauw, groen en rood direct in procenten in. Kanalen die niet worden opgegeven, blijven zoals ze zijn. Ten minste één kanaal.",
       "fields": {
         "white": {
           "name": "Wit",
@@ -305,7 +308,7 @@
         },
         "points": {
           "name": "Punten",
-          "description": "Lijst met tijd (HH:MM), wit, blauw, groen, rood (0–100 %), optioneel clouds en cloud_motion (0–3). Hooguit 16 punten. Zonder wolkenwaarden behoudt het profiel zijn huidige wolkeninstelling."
+          "description": "Lijst met tijd (HH:MM), wit, blauw, groen, rood (0–100 %), optioneel clouds en cloud_motion (0–3) (0 uit, 1 licht of langzaam, 2 middel, 3 sterk of snel). Hooguit 16 punten. Zonder wolkenwaarden behoudt het profiel zijn huidige wolkeninstelling."
         }
       }
     }

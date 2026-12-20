@@ -52,7 +52,11 @@ def _minutes(value: object) -> int:
 
 
 # Dieselbe Regel wie beim Speichern (api.PROFILE_NAME_RE), hier mit lesbarer Längenmeldung.
-_NAME = vol.All(str, vol.Length(min=1, max=MAX_PROFILE_NAME), vol.Match(PROFILE_NAME_RE))
+_NAME = vol.All(
+    str,
+    vol.Length(min=1, max=MAX_PROFILE_NAME),
+    vol.Match(PROFILE_NAME_RE, msg="the lamp cannot store these characters in a name: & = [ ] ; ' \""),
+)
 _POINT = vol.Schema(
     {
         vol.Required("time"): _minutes,

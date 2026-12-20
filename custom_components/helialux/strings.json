@@ -242,6 +242,9 @@
     },
     "bad_points": {
       "message": "Invalid points: each time only once, at most {max} points including 00:00 and 23:59."
+    },
+    "no_channels": {
+      "message": "Give at least one channel. Without one, the lamp would leave its profile and keep the current color."
     }
   },
   "issues": {
@@ -257,7 +260,7 @@
   "services": {
     "set_channels": {
       "name": "Set channels",
-      "description": "Sets white, blue, green and red directly in percent. Channels not given stay as they are.",
+      "description": "Sets white, blue, green and red directly in percent. Channels not given stay as they are. At least one channel.",
       "fields": {
         "white": {
           "name": "White",
@@ -305,7 +308,7 @@
         },
         "points": {
           "name": "Points",
-          "description": "List of time (HH:MM), white, blue, green, red (0–100 %), optional clouds and cloud_motion (0–3). At most 16 points. Without cloud values the profile keeps its current cloud setting."
+          "description": "List of time (HH:MM), white, blue, green, red (0–100 %), optional clouds and cloud_motion (0–3) (0 off, 1 light or slow, 2 medium, 3 strong or fast). At most 16 points. Without cloud values the profile keeps its current cloud setting."
         }
       }
     }

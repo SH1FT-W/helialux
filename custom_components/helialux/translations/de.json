@@ -242,6 +242,9 @@
     },
     "bad_points": {
       "message": "Ungültige Stützpunkte: jede Uhrzeit nur einmal, zusammen mit 00:00 und 23:59 höchstens {max} Punkte."
+    },
+    "no_channels": {
+      "message": "Gib mindestens einen Kanal an. Ohne Kanal würde die Lampe ihr Profil verlassen und die aktuelle Farbe festhalten."
     }
   },
   "issues": {
@@ -257,7 +260,7 @@
   "services": {
     "set_channels": {
       "name": "Kanäle setzen",
-      "description": "Setzt Weiß, Blau, Grün und Rot direkt in Prozent. Nicht angegebene Kanäle bleiben, wie sie sind.",
+      "description": "Setzt Weiß, Blau, Grün und Rot direkt in Prozent. Nicht angegebene Kanäle bleiben, wie sie sind. Mindestens ein Kanal.",
       "fields": {
         "white": {
           "name": "Weiß",
@@ -305,7 +308,7 @@
         },
         "points": {
           "name": "Stützpunkte",
-          "description": "Liste mit time (HH:MM), white, blue, green, red (0–100 %), optional clouds und cloud_motion (0–3). Höchstens 16 Punkte. Ohne Wolkenangaben bleibt die bisherige Wolken-Einstellung des Profils."
+          "description": "Liste mit time (HH:MM), white, blue, green, red (0–100 %), optional clouds und cloud_motion (0–3) (0 aus, 1 leicht bzw. langsam, 2 mittel, 3 stark bzw. schnell). Höchstens 16 Punkte. Ohne Wolkenangaben bleibt die bisherige Wolken-Einstellung des Profils."
         }
       }
     }
