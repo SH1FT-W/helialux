@@ -1,0 +1,313 @@
+{
+  "config": {
+    "flow_title": "{name} ({host})",
+    "step": {
+      "user": {
+        "title": "Configurer Juwel HeliaLux",
+        "description": "Adresse IP du HeliaLux SmartControl. Le nom détermine les ID d'entité.",
+        "data": {
+          "tank_host": "Adresse IP",
+          "tank_name": "Nom de l'aquarium",
+          "tank_protocol": "Protocole"
+        },
+        "data_description": {
+          "tank_host": "Adresse IP ou nom d'hôte de la rampe, par exemple 192.0.2.10. Une adresse copiée comme http://192.0.2.10/ fonctionne aussi.",
+          "tank_name": "Nom de l'appareil dans Home Assistant. Trigon 190 donne light.trigon_190_light.",
+          "tank_protocol": "http, sauf si vous avez configuré la rampe en https."
+        }
+      },
+      "discovery_confirm": {
+        "title": "Juwel HeliaLux trouvé",
+        "description": "Un HeliaLux SmartControl a été trouvé à l'adresse {host}. Le nom détermine les ID d'entité.",
+        "data": {
+          "tank_name": "Nom de l'aquarium"
+        },
+        "data_description": {
+          "tank_name": "Nom de l'appareil dans Home Assistant. Trigon 190 donne light.trigon_190_light."
+        }
+      },
+      "reconfigure": {
+        "title": "Modifier l'adresse",
+        "data": {
+          "tank_host": "Adresse IP",
+          "tank_protocol": "Protocole"
+        },
+        "data_description": {
+          "tank_host": "Nouvelle adresse IP ou nouveau nom d'hôte de la rampe. Le nom et les ID d'entité restent inchangés.",
+          "tank_protocol": "http, sauf si vous avez configuré la rampe en https."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "La rampe ne répond pas. Vérifiez l'adresse et le Wi-Fi.",
+      "invalid_name": "Le nom doit contenir au moins une lettre ou un chiffre ; il détermine les ID d'entité."
+    },
+    "abort": {
+      "already_configured": "Cette rampe est déjà configurée.",
+      "already_in_progress": "Cette rampe est déjà en cours de configuration.",
+      "cannot_connect": "La rampe ne répond pas. Vérifiez l'adresse et le Wi-Fi.",
+      "reconfigure_successful": "Adresse modifiée.",
+      "unique_id_mismatch": "Une autre rampe répond à cette adresse. Saisissez l'adresse de la rampe qui correspond à cette entrée.",
+      "old_version_installed": "HeliaLux 26.11.2 ou plus ancien est encore installé (dossier `/config/custom_components/juwel_helialux`). Supprimez-le d'abord pour que deux intégrations ne pilotent pas la même rampe : {url}"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Paramètres",
+        "data": {
+          "scan_interval": "Interroger toutes les … secondes",
+          "weather_entity": "Météo pour les nuages selon la météo"
+        },
+        "data_description": {
+          "scan_interval": "Fréquence à laquelle Home Assistant lit l'état de la rampe (15 par défaut).",
+          "weather_entity": "La situation météo règle l'intensité des nuages, le vent leur mouvement. Écrit uniquement en cas de changement et au plus toutes les 30 minutes."
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "light_name": {
+        "name": "Éclairage",
+        "state_attributes": {
+          "manual": {
+            "name": "Manuel"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "white": {
+        "name": "Intensité blanc"
+      },
+      "blue": {
+        "name": "Intensité bleu"
+      },
+      "green": {
+        "name": "Intensité vert"
+      },
+      "red": {
+        "name": "Intensité rouge"
+      },
+      "current_profile": {
+        "name": "Profil actif"
+      },
+      "device_time": {
+        "name": "Heure de l'appareil"
+      },
+      "profiles": {
+        "name": "Profils disponibles"
+      },
+      "clock_offset": {
+        "name": "Décalage de l'horloge"
+      },
+      "color_simulation_remaining": {
+        "name": "Temps restant de la simulation de couleur"
+      }
+    },
+    "binary_sensor": {
+      "reachable": {
+        "name": "Joignable"
+      }
+    },
+    "number": {
+      "manual_color_simulation_duration": {
+        "name": "Durée de la simulation de couleur manuelle"
+      },
+      "manual_daytime_simulation_duration": {
+        "name": "Durée de la simulation de journée"
+      },
+      "daytime_simulation_position": {
+        "name": "Début de la simulation de journée"
+      },
+      "white_level": {
+        "name": "Blanc"
+      },
+      "blue_level": {
+        "name": "Bleu"
+      },
+      "green_level": {
+        "name": "Vert"
+      },
+      "red_level": {
+        "name": "Rouge"
+      },
+      "acclim_start": {
+        "name": "Luminosité de départ de l'acclimatation"
+      },
+      "acclim_weeks": {
+        "name": "Durée de l'acclimatation"
+      }
+    },
+    "switch": {
+      "manual_color_simulation": {
+        "name": "Simulation de couleur manuelle"
+      },
+      "manual_daytime_simulation": {
+        "name": "Simulation de journée manuelle"
+      },
+      "keep_manual": {
+        "name": "Conserver la couleur manuelle"
+      },
+      "sun_cycle": {
+        "name": "Course du soleil"
+      },
+      "acclimatization": {
+        "name": "Acclimatation"
+      },
+      "weather_clouds": {
+        "name": "Nuages selon la météo"
+      }
+    },
+    "select": {
+      "profile": {
+        "name": "Profil"
+      },
+      "profile_monday": {
+        "name": "Profil lundi"
+      },
+      "profile_tuesday": {
+        "name": "Profil mardi"
+      },
+      "profile_wednesday": {
+        "name": "Profil mercredi"
+      },
+      "profile_thursday": {
+        "name": "Profil jeudi"
+      },
+      "profile_friday": {
+        "name": "Profil vendredi"
+      },
+      "profile_saturday": {
+        "name": "Profil samedi"
+      },
+      "profile_sunday": {
+        "name": "Profil dimanche"
+      },
+      "cloud_intensity": {
+        "name": "Nuages",
+        "state": {
+          "off": "Désactivés",
+          "light": "Légers",
+          "medium": "Moyens",
+          "strong": "Denses"
+        }
+      },
+      "cloud_motion": {
+        "name": "Mouvement des nuages",
+        "state": {
+          "off": "Désactivé",
+          "slow": "Lent",
+          "medium": "Moyen",
+          "fast": "Rapide"
+        }
+      }
+    },
+    "time": {
+      "cloud_from": {
+        "name": "Nuages à partir de"
+      },
+      "cloud_to": {
+        "name": "Nuages jusqu'à"
+      },
+      "sun_earliest": {
+        "name": "Course du soleil, allumage au plus tôt"
+      },
+      "sun_latest": {
+        "name": "Course du soleil, extinction au plus tard"
+      }
+    },
+    "button": {
+      "resume_profile": {
+        "name": "Revenir au profil"
+      },
+      "reload_profiles": {
+        "name": "Recharger les profils"
+      }
+    }
+  },
+  "exceptions": {
+    "unreachable": {
+      "message": "Rampe injoignable : {error}"
+    },
+    "command_failed": {
+      "message": "La rampe n'a pas accepté la commande : {error}"
+    },
+    "no_profiles": {
+      "message": "Les profils de la rampe ne sont pas encore chargés."
+    },
+    "unknown_profile": {
+      "message": "La rampe n'a pas de profil « {profile} »."
+    },
+    "bad_points": {
+      "message": "Points invalides : chaque heure une seule fois, au plus {max} points, 00:00 et 23:59 compris."
+    }
+  },
+  "issues": {
+    "clock_drift": {
+      "title": "L'horloge de {name} est déréglée",
+      "description": "L'horloge de la rampe est décalée de {minutes} minutes (positif = en avance). Tant que Home Assistant pilote la couleur, cela n'a pas d'importance, mais le profil propre de la rampe se déroulera au mauvais moment.\n\nLa rampe se synchronise par NTP (ptbtime1.ptb.de) ; la cause habituelle est un pare-feu qui bloque UDP 123. Cet avis disparaît dès que le décalage est inférieur à 5 minutes."
+    },
+    "old_version_installed": {
+      "title": "Ancienne version de HeliaLux encore installée",
+      "description": "HeliaLux 26.11.2 ou plus ancien (domaine `juwel_helialux`) se trouve encore dans `/config/custom_components/juwel_helialux`. La mise à jour via le Marketplace ne supprime pas ce dossier : l'ancienne entrée continue de tourner et les deux intégrations pilotent la même rampe.\n\n1. Désactivez la course du soleil et l'acclimatation de l'ancienne entrée.\n2. Supprimez l'ancienne entrée sous Paramètres > Appareils et services.\n3. Supprimez le dossier `/config/custom_components/juwel_helialux` et redémarrez Home Assistant.\n4. Si vous avez déjà configuré la nouvelle entrée pendant que l'ancienne tournait, ses entités se terminent par `_2` : supprimez aussi la nouvelle entrée et configurez-la à nouveau avec le même nom d'aquarium.\n\nCet avis disparaît après le redémarrage."
+    }
+  },
+  "services": {
+    "set_channels": {
+      "name": "Régler les canaux",
+      "description": "Règle directement le blanc, le bleu, le vert et le rouge en pourcentage. Les canaux non indiqués restent inchangés.",
+      "fields": {
+        "white": {
+          "name": "Blanc",
+          "description": "Blanc en %"
+        },
+        "blue": {
+          "name": "Bleu",
+          "description": "Bleu en %"
+        },
+        "green": {
+          "name": "Vert",
+          "description": "Vert en %"
+        },
+        "red": {
+          "name": "Rouge",
+          "description": "Rouge en %"
+        },
+        "transition": {
+          "name": "Transition",
+          "description": "Durée de transition en secondes"
+        }
+      }
+    },
+    "get_profile": {
+      "name": "Lire un profil",
+      "description": "Renvoie un profil de la rampe avec tous ses points, au format de Définir un profil.",
+      "fields": {
+        "profile": {
+          "name": "Profil",
+          "description": "Nom ou emplacement (par ex. My_Profile ou P8). Vide : le profil actif aujourd'hui."
+        }
+      }
+    },
+    "set_profile": {
+      "name": "Définir un profil",
+      "description": "Remplace tous les points d'un profil. La rampe fait elle-même le fondu entre les points. Si 00:00 ou 23:59 manque, le dernier point y est prolongé.",
+      "fields": {
+        "profile": {
+          "name": "Profil",
+          "description": "Nom ou emplacement (par ex. My_Profile ou P8). Vide : le profil actif aujourd'hui."
+        },
+        "name": {
+          "name": "Nouveau nom",
+          "description": "Facultatif, 16 caractères au maximum."
+        },
+        "points": {
+          "name": "Points",
+          "description": "Liste d'heure (HH:MM), blanc, bleu, vert, rouge (0–100 %), avec en option clouds et cloud_motion (0–3). Au plus 16 points. Sans valeurs de nuages, le profil garde son réglage de nuages actuel."
+        }
+      }
+    }
+  }
+}

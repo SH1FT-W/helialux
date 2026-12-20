@@ -217,6 +217,14 @@
       "sun_latest": {
         "name": "Sonnenverlauf spätestens dunkel"
       }
+    },
+    "button": {
+      "resume_profile": {
+        "name": "Zurück zum Profil"
+      },
+      "reload_profiles": {
+        "name": "Profile neu laden"
+      }
     }
   },
   "exceptions": {

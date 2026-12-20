@@ -1,0 +1,313 @@
+{
+  "config": {
+    "flow_title": "{name} ({host})",
+    "step": {
+      "user": {
+        "title": "Juwel HeliaLux instellen",
+        "description": "IP-adres van de HeliaLux SmartControl. De naam bepaalt de entiteit-ID's.",
+        "data": {
+          "tank_host": "IP-adres",
+          "tank_name": "Naam van het aquarium",
+          "tank_protocol": "Protocol"
+        },
+        "data_description": {
+          "tank_host": "IP-adres of hostnaam van de lamp, bijvoorbeeld 192.0.2.10. Een gekopieerd adres zoals http://192.0.2.10/ werkt ook.",
+          "tank_name": "Naam van het apparaat in Home Assistant. Trigon 190 geeft light.trigon_190_light.",
+          "tank_protocol": "http, tenzij je de lamp voor https hebt ingesteld."
+        }
+      },
+      "discovery_confirm": {
+        "title": "Juwel HeliaLux gevonden",
+        "description": "Er is een HeliaLux SmartControl gevonden op {host}. De naam bepaalt de entiteit-ID's.",
+        "data": {
+          "tank_name": "Naam van het aquarium"
+        },
+        "data_description": {
+          "tank_name": "Naam van het apparaat in Home Assistant. Trigon 190 geeft light.trigon_190_light."
+        }
+      },
+      "reconfigure": {
+        "title": "Adres wijzigen",
+        "data": {
+          "tank_host": "IP-adres",
+          "tank_protocol": "Protocol"
+        },
+        "data_description": {
+          "tank_host": "Nieuw IP-adres of nieuwe hostnaam van de lamp. De naam en de entiteit-ID's blijven hetzelfde.",
+          "tank_protocol": "http, tenzij je de lamp voor https hebt ingesteld."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "De lamp reageert niet. Controleer het adres en de wifi.",
+      "invalid_name": "De naam moet minstens één letter of cijfer bevatten; hij bepaalt de entiteit-ID's."
+    },
+    "abort": {
+      "already_configured": "Deze lamp is al ingesteld.",
+      "already_in_progress": "Deze lamp wordt al ingesteld.",
+      "cannot_connect": "De lamp reageert niet. Controleer het adres en de wifi.",
+      "reconfigure_successful": "Adres gewijzigd.",
+      "unique_id_mismatch": "Op dit adres antwoordt een andere lamp. Voer het adres in van de lamp die bij deze invoer hoort.",
+      "old_version_installed": "HeliaLux 26.11.2 of ouder is nog geïnstalleerd (map `/config/custom_components/juwel_helialux`). Verwijder die eerst, zodat niet twee integraties dezelfde lamp aansturen: {url}"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Instellingen",
+        "data": {
+          "scan_interval": "Elke … seconden opvragen",
+          "weather_entity": "Weer voor wolken volgens het weer"
+        },
+        "data_description": {
+          "scan_interval": "Hoe vaak Home Assistant de status van de lamp leest (standaard 15).",
+          "weather_entity": "De weersituatie bepaalt hoe sterk de wolken zijn, de wind hoe snel ze bewegen. Wordt alleen bij een wijziging geschreven en hooguit elke 30 minuten."
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "light_name": {
+        "name": "Licht",
+        "state_attributes": {
+          "manual": {
+            "name": "Handmatig"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "white": {
+        "name": "Intensiteit wit"
+      },
+      "blue": {
+        "name": "Intensiteit blauw"
+      },
+      "green": {
+        "name": "Intensiteit groen"
+      },
+      "red": {
+        "name": "Intensiteit rood"
+      },
+      "current_profile": {
+        "name": "Actief profiel"
+      },
+      "device_time": {
+        "name": "Tijd van het apparaat"
+      },
+      "profiles": {
+        "name": "Beschikbare profielen"
+      },
+      "clock_offset": {
+        "name": "Klokafwijking"
+      },
+      "color_simulation_remaining": {
+        "name": "Resterende tijd kleursimulatie"
+      }
+    },
+    "binary_sensor": {
+      "reachable": {
+        "name": "Bereikbaar"
+      }
+    },
+    "number": {
+      "manual_color_simulation_duration": {
+        "name": "Duur handmatige kleursimulatie"
+      },
+      "manual_daytime_simulation_duration": {
+        "name": "Duur dagsimulatie"
+      },
+      "daytime_simulation_position": {
+        "name": "Start dagsimulatie"
+      },
+      "white_level": {
+        "name": "Wit"
+      },
+      "blue_level": {
+        "name": "Blauw"
+      },
+      "green_level": {
+        "name": "Groen"
+      },
+      "red_level": {
+        "name": "Rood"
+      },
+      "acclim_start": {
+        "name": "Starthelderheid gewenning"
+      },
+      "acclim_weeks": {
+        "name": "Duur gewenning"
+      }
+    },
+    "switch": {
+      "manual_color_simulation": {
+        "name": "Handmatige kleursimulatie"
+      },
+      "manual_daytime_simulation": {
+        "name": "Handmatige dagsimulatie"
+      },
+      "keep_manual": {
+        "name": "Handmatige kleur vasthouden"
+      },
+      "sun_cycle": {
+        "name": "Zonneverloop"
+      },
+      "acclimatization": {
+        "name": "Gewenning"
+      },
+      "weather_clouds": {
+        "name": "Wolken volgens het weer"
+      }
+    },
+    "select": {
+      "profile": {
+        "name": "Profiel"
+      },
+      "profile_monday": {
+        "name": "Profiel maandag"
+      },
+      "profile_tuesday": {
+        "name": "Profiel dinsdag"
+      },
+      "profile_wednesday": {
+        "name": "Profiel woensdag"
+      },
+      "profile_thursday": {
+        "name": "Profiel donderdag"
+      },
+      "profile_friday": {
+        "name": "Profiel vrijdag"
+      },
+      "profile_saturday": {
+        "name": "Profiel zaterdag"
+      },
+      "profile_sunday": {
+        "name": "Profiel zondag"
+      },
+      "cloud_intensity": {
+        "name": "Wolken",
+        "state": {
+          "off": "Uit",
+          "light": "Licht",
+          "medium": "Gemiddeld",
+          "strong": "Sterk"
+        }
+      },
+      "cloud_motion": {
+        "name": "Wolkenbeweging",
+        "state": {
+          "off": "Uit",
+          "slow": "Langzaam",
+          "medium": "Gemiddeld",
+          "fast": "Snel"
+        }
+      }
+    },
+    "time": {
+      "cloud_from": {
+        "name": "Wolken vanaf"
+      },
+      "cloud_to": {
+        "name": "Wolken tot"
+      },
+      "sun_earliest": {
+        "name": "Zonneverloop op zijn vroegst aan"
+      },
+      "sun_latest": {
+        "name": "Zonneverloop op zijn laatst uit"
+      }
+    },
+    "button": {
+      "resume_profile": {
+        "name": "Terug naar profiel"
+      },
+      "reload_profiles": {
+        "name": "Profielen opnieuw laden"
+      }
+    }
+  },
+  "exceptions": {
+    "unreachable": {
+      "message": "Lamp niet bereikbaar: {error}"
+    },
+    "command_failed": {
+      "message": "De lamp heeft de opdracht niet aangenomen: {error}"
+    },
+    "no_profiles": {
+      "message": "De profielen van de lamp zijn nog niet geladen."
+    },
+    "unknown_profile": {
+      "message": "De lamp heeft geen profiel “{profile}”."
+    },
+    "bad_points": {
+      "message": "Ongeldige punten: elke tijd maar één keer, hooguit {max} punten inclusief 00:00 en 23:59."
+    }
+  },
+  "issues": {
+    "clock_drift": {
+      "title": "Klok van {name} loopt verkeerd",
+      "description": "De klok van de lamp wijkt {minutes} minuten af (positief = voor). Zolang Home Assistant de kleur bepaalt, maakt dat niet uit, maar het eigen profiel van de lamp loopt dan op het verkeerde moment.\n\nDe lamp synchroniseert via NTP (ptbtime1.ptb.de); meestal blokkeert een firewall UDP 123. Deze melding verdwijnt zodra de afwijking onder de 5 minuten ligt."
+    },
+    "old_version_installed": {
+      "title": "Oude HeliaLux-versie nog geïnstalleerd",
+      "description": "HeliaLux 26.11.2 of ouder (domein `juwel_helialux`) staat nog in `/config/custom_components/juwel_helialux`. Een update via de Marketplace verwijdert die map niet, dus de oude invoer blijft draaien en beide integraties sturen dezelfde lamp aan.\n\n1. Zet zonneverloop en gewenning van de oude invoer uit.\n2. Verwijder de oude invoer onder Instellingen > Apparaten & diensten.\n3. Verwijder de map `/config/custom_components/juwel_helialux` en herstart Home Assistant.\n4. Heb je de nieuwe invoer al ingesteld terwijl de oude nog draaide, dan eindigen de entiteiten op `_2`: verwijder dan ook de nieuwe invoer en stel hem opnieuw in met dezelfde aquariumnaam.\n\nDeze melding verdwijnt na de herstart."
+    }
+  },
+  "services": {
+    "set_channels": {
+      "name": "Kanalen instellen",
+      "description": "Stelt wit, blauw, groen en rood direct in procenten in. Kanalen die niet worden opgegeven, blijven zoals ze zijn.",
+      "fields": {
+        "white": {
+          "name": "Wit",
+          "description": "Wit in %"
+        },
+        "blue": {
+          "name": "Blauw",
+          "description": "Blauw in %"
+        },
+        "green": {
+          "name": "Groen",
+          "description": "Groen in %"
+        },
+        "red": {
+          "name": "Rood",
+          "description": "Rood in %"
+        },
+        "transition": {
+          "name": "Overgang",
+          "description": "Overgangstijd in seconden"
+        }
+      }
+    },
+    "get_profile": {
+      "name": "Profiel ophalen",
+      "description": "Geeft een profiel van de lamp met alle punten terug, in het formaat van Profiel instellen.",
+      "fields": {
+        "profile": {
+          "name": "Profiel",
+          "description": "Naam of plaats (bijv. My_Profile of P8). Leeg: het profiel dat vandaag actief is."
+        }
+      }
+    },
+    "set_profile": {
+      "name": "Profiel instellen",
+      "description": "Vervangt alle punten van een profiel. De lamp laat zelf tussen de punten overvloeien. Ontbreekt 00:00 of 23:59, dan wordt daar het laatste punt doorgetrokken.",
+      "fields": {
+        "profile": {
+          "name": "Profiel",
+          "description": "Naam of plaats (bijv. My_Profile of P8). Leeg: het profiel dat vandaag actief is."
+        },
+        "name": {
+          "name": "Nieuwe naam",
+          "description": "Optioneel, hooguit 16 tekens."
+        },
+        "points": {
+          "name": "Punten",
+          "description": "Lijst met tijd (HH:MM), wit, blauw, groen, rood (0–100 %), optioneel clouds en cloud_motion (0–3). Hooguit 16 punten. Zonder wolkenwaarden behoudt het profiel zijn huidige wolkeninstelling."
+        }
+      }
+    }
+  }
+}

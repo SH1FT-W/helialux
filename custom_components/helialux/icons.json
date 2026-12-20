@@ -123,6 +123,14 @@
       "sun_latest": {
         "default": "mdi:weather-sunset-down"
       }
+    },
+    "button": {
+      "resume_profile": {
+        "default": "mdi:playlist-play"
+      },
+      "reload_profiles": {
+        "default": "mdi:refresh"
+      }
     }
   },
   "services": {

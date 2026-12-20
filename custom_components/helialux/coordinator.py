@@ -504,6 +504,27 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._apply_reply(reply, color=False)
         await self.async_request_refresh()
 
+    async def async_resume_profile(self) -> None:
+        """Hand the lamp back to its own profile: end a manual color or daytime simulation and stop holding it.
+
+        Unlike the switch this also works when the manual color is already lost (lamp restart): HA would
+        otherwise restore it on the next poll.
+        """
+        self._cancel_fade()
+        status = self.data.status
+        if status.daytime_simulation:
+            await self._command(self.client.stop_daytime_simulation())
+        elif status.color_simulation:
+            await self._command(self.client.stop_color_simulation())
+        self._set_auto()
+        self._note("back to the lamp's profile")
+        await self.async_refresh()
+
+    async def async_reload_profiles(self) -> None:
+        """Read profile names, week plan and the active profile now instead of waiting for PROFILE_REFRESH."""
+        self._profiles_at = None
+        await self.async_refresh()
+
     async def async_select_profile(self, index: int) -> None:
         if not self.data or not self.data.profiles:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_profiles")

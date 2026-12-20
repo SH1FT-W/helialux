@@ -217,6 +217,14 @@
       "sun_latest": {
         "name": "Sun cycle latest off"
       }
+    },
+    "button": {
+      "resume_profile": {
+        "name": "Back to profile"
+      },
+      "reload_profiles": {
+        "name": "Reload profiles"
+      }
     }
   },
   "exceptions": {

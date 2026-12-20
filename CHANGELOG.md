@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New button **Back to profile** (`button.<tank>_resume_profile`): ends the manual colour or daytime simulation and
+  hands the lamp back to its own profile in one press. It also works after a lamp restart lost the manual colour,
+  where Home Assistant would otherwise bring it back.
+- New button **Reload profiles** (`button.<tank>_reload_profiles`, diagnostic): reads profile names, week plan and
+  the active profile right away instead of within 10 minutes, handy after changes in the Juwel app.
+- Dutch and French translations.
+
 ## 26.12.1 – 20.12.2026
 
 - Setup and "Reconfigure" accept an address copied from the browser (`http://192.0.2.10/`): only host and port are

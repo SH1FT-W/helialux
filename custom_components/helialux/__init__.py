@@ -29,6 +29,7 @@ from .old_version import MOVING_OVER_URL, async_old_version_installed
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.LIGHT,
     Platform.NUMBER,
     Platform.SELECT,

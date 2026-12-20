@@ -800,3 +800,40 @@ async def test_config_flow_rejects_name_without_entity_id(hass: HomeAssistant, l
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Trigon 190"
     assert result["data"]["tank_name"] == "Trigon 190"
+
+
+async def test_resume_profile_button(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
+    """The button ends the manual color and HA no longer holds it."""
+    assert lamp.csim
+    await hass.services.async_call("button", "press", {"entity_id": "button.trigon_190_resume_profile"}, blocking=True)
+    assert not lamp.csim
+    assert hass.states.get("switch.trigon_190_manual_color_simulation").state == "off"
+    await tick(hass, freezer, 180)
+    assert not lamp.csim
+
+
+async def test_resume_profile_after_lost_color(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
+    """After a lamp restart the manual color is gone; the button stops HA from restoring it."""
+    await turn_on(hass, rgbw_color=[255, 255, 255, 255])
+    lamp.reboot()
+    await hass.services.async_call("button", "press", {"entity_id": "button.trigon_190_resume_profile"}, blocking=True)
+    await tick(hass, freezer, 180)
+    assert not lamp.csim
+
+
+async def test_resume_profile_ends_daytime_simulation(hass: HomeAssistant, setup, lamp: FakeLamp):
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.trigon_190_manual_daytime_simulation"}, blocking=True
+    )
+    assert lamp.tsim
+    await hass.services.async_call("button", "press", {"entity_id": "button.trigon_190_resume_profile"}, blocking=True)
+    assert not lamp.tsim and not lamp.csim
+
+
+async def test_reload_profiles_button(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
+    """Renamed profiles show up at once instead of after 10 minutes."""
+    lamp.names[2] = "Renamed"
+    await tick(hass, freezer)
+    assert "Renamed" not in hass.states.get("select.trigon_190_profil").attributes["options"]
+    await hass.services.async_call("button", "press", {"entity_id": "button.trigon_190_reload_profiles"}, blocking=True)
+    assert "Renamed" in hass.states.get("select.trigon_190_profil").attributes["options"]

@@ -58,13 +58,14 @@ A new IP address is picked up by itself when Home Assistant sees the lamp's DHCP
 <a id="entities"></a>
 ## Entities
 
-IDs for a tank named "Trigon 190". Names are in English and German.
+IDs for a tank named "Trigon 190". Names are in English, German, Dutch and French.
 
 | Entity | Shows |
 |:--|:--|
 | `light.trigon_190_light` | The lamp as RGBW with absolute channel values, brightness and `transition`. Switching on brings back the last mix. |
 | `number.trigon_190_white`, `_blue`, `_green`, `_red` | One channel each, 0 to 100 %. Lamps with fewer channels get fewer sliders. |
 | `switch.trigon_190_manual_color_simulation` | On = Home Assistant decides the colour, off = the lamp's profile. |
+| `button.trigon_190_resume_profile` | Ends the manual colour (or daytime simulation): the lamp follows its own profile again, also after a lamp restart lost the colour. |
 | `switch.trigon_190_keep_manual` | On, Home Assistant holds the manual colour for good. Off, the profile takes over again after the set duration. |
 | `select.trigon_190_profil`, `select.trigon_190_profile_monday` … `_sunday` | Profile for all days or per weekday. |
 | `sensor.trigon_190_current_profile` | Active profile. Attributes `curve` (points per channel), `profile_now` and `week`, for charts in dashboards. |
@@ -83,6 +84,7 @@ IDs for a tank named "Trigon 190". Names are in English and German.
 | `number.trigon_190_manual_color_simulation_duration` | Duration the colour simulation is started with |
 | `sensor.trigon_190_white`, `_blue`, `_green`, `_red` | Channel values in % |
 | `sensor.trigon_190_device_time`, `_profiles` | Lamp clock, number of profiles |
+| `button.trigon_190_reload_profiles` | Read profile names and week plan now (otherwise every 10 minutes), after changes in the app |
 | `binary_sensor.trigon_190_reachable` | Lamp reachable, with the last error (diagnostic) |
 | `sensor.trigon_190_clock_offset`, `_color_simulation_remaining` | Diagnostic. From 10 minutes off, a notice appears under **Repairs**. |
 
