@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 26.12.3 – 20.12.2026
 
 - `helialux.set_channels` without any channel (for example only `transition`) is refused with a clear message.
   Before, it wrote the current values, which started the manual colour and froze the profile.
