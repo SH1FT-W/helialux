@@ -760,3 +760,43 @@ async def test_maintain_scheduled_once(hass: HomeAssistant, setup):
         await hass.async_block_till_done()
     assert len(runs) == 1
     coordinator._maintaining = False
+
+
+async def test_config_flow_accepts_pasted_url(hass: HomeAssistant, lamp: FakeLamp):
+    """An address copied from the browser (with scheme and slash) is stored as plain host, scheme as protocol."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"tank_host": "https://192.0.2.10/", "tank_name": "Trigon 190", "tank_protocol": "http"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["tank_host"] == "192.0.2.10"
+    assert result["data"]["tank_protocol"] == "https"
+    await hass.async_block_till_done()
+    assert result["result"].runtime_data.client.base == "https://192.0.2.10"
+
+
+async def test_reconfigure_accepts_pasted_url(hass: HomeAssistant, setup, lamp: FakeLamp):
+    result = await setup.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"tank_host": "http://192.0.2.20/index.html", "tank_protocol": "https"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert setup.data["tank_host"] == "192.0.2.20"
+    assert setup.data["tank_protocol"] == "http"
+
+
+@pytest.mark.parametrize("name", ["", "   ", "🐠", "!!!"])
+async def test_config_flow_rejects_name_without_entity_id(hass: HomeAssistant, lamp: FakeLamp, name: str):
+    """A name that gives no entity ID would leave the lamp without entities."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"tank_host": "192.0.2.10", "tank_name": name, "tank_protocol": "http"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"tank_name": "invalid_name"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"tank_host": "192.0.2.10", "tank_name": " Trigon 190 ", "tank_protocol": "http"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Trigon 190"
+    assert result["data"]["tank_name"] == "Trigon 190"

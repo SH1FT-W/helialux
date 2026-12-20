@@ -9,6 +9,11 @@
           "tank_host": "IP address",
           "tank_name": "Aquarium name",
           "tank_protocol": "Protocol"
+        },
+        "data_description": {
+          "tank_host": "IP address or host name of the lamp, for example 192.0.2.10. A copied address like http://192.0.2.10/ works too.",
+          "tank_name": "Name of the device in Home Assistant. Trigon 190 gives light.trigon_190_light.",
+          "tank_protocol": "http, unless you set up the lamp for https."
         }
       },
       "discovery_confirm": {
@@ -16,6 +21,9 @@
         "description": "Found a HeliaLux SmartControl at {host}. The name determines the entity IDs.",
         "data": {
           "tank_name": "Aquarium name"
+        },
+        "data_description": {
+          "tank_name": "Name of the device in Home Assistant. Trigon 190 gives light.trigon_190_light."
         }
       },
       "reconfigure": {
@@ -23,11 +31,16 @@
         "data": {
           "tank_host": "IP address",
           "tank_protocol": "Protocol"
+        },
+        "data_description": {
+          "tank_host": "New IP address or host name of the lamp. The name and the entity IDs stay.",
+          "tank_protocol": "http, unless you set up the lamp for https."
         }
       }
     },
     "error": {
-      "cannot_connect": "The lamp does not respond. Check the address and Wi-Fi."
+      "cannot_connect": "The lamp does not respond. Check the address and Wi-Fi.",
+      "invalid_name": "The name needs at least one letter or digit; it sets the entity IDs."
     },
     "abort": {
       "already_configured": "This lamp is already set up.",

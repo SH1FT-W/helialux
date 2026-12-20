@@ -15,6 +15,7 @@ from custom_components.helialux.api import (
     parse_reply,
     parse_status,
 )
+from custom_components.helialux.config_flow import split_address
 
 from .conftest import FakeLamp
 
@@ -191,3 +192,17 @@ def test_weather_mapping():
     assert clouds_for("cloudy", {"wind_speed": 7, "wind_speed_unit": "ft/s"}) == (2, 1)  # 7,7 km/h
     assert clouds_for("cloudy", {"wind_speed": 25, "wind_speed_unit": "ft/s"}) == (2, 3)  # 27 km/h
     assert clouds_for("cloudy", {"wind_speed": 3, "wind_speed_unit": "Beaufort"}) == (2, 1)  # unbekannt: wie km/h
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("192.0.2.10", ("192.0.2.10", "http")),
+        (" 192.0.2.10/ ", ("192.0.2.10", "http")),
+        ("192.0.2.10:8080/index.html", ("192.0.2.10:8080", "http")),
+        ("HTTPS://lamp.example/", ("lamp.example", "https")),
+        ("http://192.0.2.10", ("192.0.2.10", "http")),
+    ],
+)
+def test_split_address(raw: str, expected: tuple[str, str]) -> None:
+    assert split_address(raw, "http") == expected

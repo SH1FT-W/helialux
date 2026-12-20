@@ -64,7 +64,9 @@ async def test_dhcp_new_lamp(hass: HomeAssistant, lamp: FakeLamp):
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "discovery_confirm"
     assert result["description_placeholders"] == {"host": "192.0.2.20"}
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"tank_name": "Trigon 190"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"tank_name": "🐠"})
+    assert result["errors"] == {"tank_name": "invalid_name"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"tank_name": "Trigon 190 "})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     entry = result["result"]
     assert entry.unique_id == MAC

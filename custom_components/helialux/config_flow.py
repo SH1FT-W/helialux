@@ -1,8 +1,9 @@
-"""Einrichtung: Adresse + Name; die Verbindung wird vor dem Anlegen geprüft."""
+"""Setup: address and name; the connection is checked before the entry is created."""
 
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.core import callback
@@ -30,6 +31,21 @@ from .old_version import MOVING_OVER_URL, async_old_version_installed
 PROTOCOLS = ["http", "https"]
 
 
+def split_address(raw: str, protocol: str) -> tuple[str, str]:
+    """Host and protocol from what was typed; an address copied from the browser keeps only host and scheme."""
+    raw = raw.strip()
+    if "://" in raw:
+        parts = urlsplit(raw)
+        if parts.scheme.lower() in PROTOCOLS and parts.netloc:
+            return parts.netloc, parts.scheme.lower()
+    return raw.split("/", 1)[0] or raw, protocol
+
+
+def valid_name(name: str) -> bool:
+    """The name sets the entity IDs: it needs at least one letter or digit (emoji or dots alone give none)."""
+    return any(c.isalnum() for c in name)
+
+
 class HeliaLuxConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     MINOR_VERSION = 1
@@ -52,24 +68,28 @@ class HeliaLuxConfigFlow(ConfigFlow, domain=DOMAIN):
             return abort
         errors: dict[str, str] = {}
         if user_input is not None:
-            host = user_input[CONF_TANK_HOST].strip()
+            host, protocol = split_address(user_input[CONF_TANK_HOST], user_input[CONF_TANK_PROTOCOL])
+            name = user_input[CONF_TANK_NAME].strip()
             self._async_abort_entries_match({CONF_TANK_HOST: host})
-            try:
-                device = await self._probe(host, user_input[CONF_TANK_PROTOCOL])
-            except HeliaLuxError:
-                errors["base"] = "cannot_connect"
+            if not valid_name(name):
+                errors[CONF_TANK_NAME] = "invalid_name"
             else:
-                if device.mac:
-                    await self.async_set_unique_id(format_mac(device.mac))
-                    self._abort_if_unique_id_configured(updates={CONF_TANK_HOST: host})
-                    # Entry without MAC unique_id for this lamp: change its address with "Reconfigure".
-                    if self._known_entry(format_mac(device.mac)):
-                        return self.async_abort(reason="already_configured")
-                return self.async_create_entry(
-                    title=user_input[CONF_TANK_NAME],
-                    data={**user_input, CONF_TANK_HOST: host},
-                    options={CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL},
-                )
+                try:
+                    device = await self._probe(host, protocol)
+                except HeliaLuxError:
+                    errors["base"] = "cannot_connect"
+                else:
+                    if device.mac:
+                        await self.async_set_unique_id(format_mac(device.mac))
+                        self._abort_if_unique_id_configured(updates={CONF_TANK_HOST: host})
+                        # Entry without MAC unique_id for this lamp: change its address with "Reconfigure".
+                        if self._known_entry(format_mac(device.mac)):
+                            return self.async_abort(reason="already_configured")
+                    return self.async_create_entry(
+                        title=name,
+                        data={CONF_TANK_HOST: host, CONF_TANK_NAME: name, CONF_TANK_PROTOCOL: protocol},
+                        options={CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL},
+                    )
         schema = vol.Schema(
             {
                 vol.Required(CONF_TANK_HOST): str,
@@ -135,34 +155,39 @@ class HeliaLuxConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_discovery_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the aquarium name (it determines the entity IDs)."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             # The lamp may have been set up (or an entry taken over its MAC) while this form was open.
             if self.unique_id and self._known_entry(self.unique_id):
                 return self.async_abort(reason="already_configured")
             self._abort_if_unique_id_configured()
-            return self.async_create_entry(
-                title=user_input[CONF_TANK_NAME],
-                data={
-                    CONF_TANK_HOST: self._discovered_host,
-                    CONF_TANK_NAME: user_input[CONF_TANK_NAME],
-                    CONF_TANK_PROTOCOL: "http",
-                },
-                options={CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL},
-            )
+            name = user_input[CONF_TANK_NAME].strip()
+            if valid_name(name):
+                return self.async_create_entry(
+                    title=name,
+                    data={
+                        CONF_TANK_HOST: self._discovered_host,
+                        CONF_TANK_NAME: name,
+                        CONF_TANK_PROTOCOL: "http",
+                    },
+                    options={CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL},
+                )
+            errors[CONF_TANK_NAME] = "invalid_name"
         return self.async_show_form(
             step_id="discovery_confirm",
             data_schema=vol.Schema({vol.Required(CONF_TANK_NAME): str}),
             description_placeholders={"host": self._discovered_host},
+            errors=errors,
         )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Neue IP-Adresse eintragen (Name bleibt, sonst würden sich die Entity-IDs ändern)."""
+        """Enter a new IP address (the name stays, otherwise the entity IDs would change)."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            host = user_input[CONF_TANK_HOST].strip()
+            host, protocol = split_address(user_input[CONF_TANK_HOST], user_input[CONF_TANK_PROTOCOL])
             try:
-                device = await self._probe(host, user_input[CONF_TANK_PROTOCOL])
+                device = await self._probe(host, protocol)
             except HeliaLuxError:
                 errors["base"] = "cannot_connect"
             else:
@@ -175,7 +200,7 @@ class HeliaLuxConfigFlow(ConfigFlow, domain=DOMAIN):
                 if known and (not device.mac or format_mac(device.mac) not in known):
                     return self.async_abort(reason="unique_id_mismatch")
                 return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_TANK_HOST: host, CONF_TANK_PROTOCOL: user_input[CONF_TANK_PROTOCOL]}
+                    entry, data_updates={CONF_TANK_HOST: host, CONF_TANK_PROTOCOL: protocol}
                 )
         schema = vol.Schema(
             {

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Setup and "Reconfigure" accept an address copied from the browser (`http://192.0.2.10/`): only host and port are
+  stored, and `https://` sets the protocol. Before, the lamp was not found.
+- The aquarium name needs at least one letter or digit. A name of only emoji or punctuation gave entity IDs like
+  `light.unknown_light`; spaces around the name are trimmed.
+- The setup forms explain each field (address, name, protocol), in English and German.
+
 ## 26.11.5 – 20.11.2026
 
 - Turning the light off with a transition no longer remembers the last dim step of the fade: turning it on
