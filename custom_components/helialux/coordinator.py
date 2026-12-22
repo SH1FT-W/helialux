@@ -29,6 +29,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util, slugify
+from homeassistant.util.hass_dict import HassKey
 
 from .api import (
     HeliaLuxClient,
@@ -66,6 +67,10 @@ ADOPT_GRACE = timedelta(seconds=45)
 RESTORE_BACKOFF = timedelta(minutes=2)
 # Originals that could not be written back: next attempt after a successful poll, but not more often than this.
 ORIGINALS_RETRY = timedelta(minutes=10)
+# The lamp takes an original but reports something else afterwards: after so many attempts leave it alone.
+RESTORE_TRIES = 3
+# One lock per lamp, outlives a reload: the old and the new coordinator never write at the same time.
+PROFILE_LOCKS: HassKey[dict[str, asyncio.Lock]] = HassKey(f"{DOMAIN}_profile_locks")
 FADE_MIN_GAP = 2.0
 
 
@@ -130,7 +135,10 @@ class ProgramSettings:
 
     @property
     def originals(self) -> list[dict[str, Any]]:
-        """Originals in use. Each is a profile plus `written`: what Home Assistant may have left in the lamp for it."""
+        """Originals in use (not set aside as `stale`).
+
+        Each is a profile plus `written`: the computed profile as the lamp reported it, None if that is not known.
+        """
         return [raw for raw in (self.template, *self.parked) if raw is not None and not raw.get("stale")]
 
     @property
@@ -174,15 +182,13 @@ def _curve(p: HeliaLuxProfile) -> list[list[Any]]:
     return [raw["times"], raw["channels"], raw["ci"], raw["cm"]]
 
 
-def _untouched(raw: dict[str, Any], current: HeliaLuxProfile) -> bool:
-    """The lamp still has what Home Assistant wrote (or the original itself), so nobody else changed the profile.
+def _changed(raw: dict[str, Any], current: HeliaLuxProfile) -> bool:
+    """Somebody else changed the profile: the lamp has neither the original nor what Home Assistant wrote.
 
-    Originals stored by an older version do not know what was written. They count as untouched: a lost original cannot
-    be brought back, and older versions wrote it back without asking as well.
+    If that is not known (the answer got lost, or an older version wrote it), it does not count as changed.
     """
-    if "written" not in raw:
-        return True
-    return _curve(current) in (_curve(_profile_from_dict(raw)), *raw["written"])
+    written = raw.get("written")
+    return written is not None and _curve(current) not in (written, _curve(_profile_from_dict(raw)))
 
 
 @dataclass(slots=True)
@@ -234,14 +240,16 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._weather_written: datetime | None = None
         # Held while a profile is read, computed and written, so two changes never work on the same state. Only the
         # methods called from outside take it; `_rewrite`, `_restore_originals` and the like expect it to be held.
-        self._program_lock = asyncio.Lock()
+        self._program_lock = hass.data.setdefault(PROFILE_LOCKS, {}).setdefault(entry.entry_id, asyncio.Lock())
+        self._loaded = False
         self._closing = False
         self._originals_tried: datetime | None = None
 
     # --- Start ---------------------------------------------------------------------------------------
 
     async def _async_setup(self) -> None:
-        stored = await self._store.async_load()
+        async with self._program_lock:  # after a reload the previous coordinator may still be busy: its state counts
+            stored = await self._store.async_load()
         # First start: take over the lamp's current state.
         self._adopt_on_first_status = stored is None
         stored = stored or {}
@@ -251,12 +259,16 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self.daytime_duration_h = float(stored.get("daytime_duration_h", 1.0))
         self.keep_manual = bool(stored.get("keep_manual", True))
         self.program = prog = ProgramSettings.from_dict(stored.get("program") or {})
-        if prog.template is not None and "written" not in prog.template and not prog.rewrites:
-            # Left behind by an older version. The profile may have been repaired in the app since then, so it is
-            # never written back unprompted; it counts again when its profile runs and one of the two is switched on.
-            prog.template["stale"] = True
+        if older := prog.template is not None and "written" not in prog.template:
+            # From an older version. While it is in use the lamp has a computed profile, not known which. With both off
+            # it is a leftover and the profile may have been repaired in the app since then: never written back
+            # unprompted, it counts again when its profile runs and one of the two is switched on.
+            prog.template |= {"written": None} if prog.rewrites else {"stale": True}
         self._fade_goal = self._stored_fade(stored.get("fade"))
         self._fade_resume = self._fade_goal is not None
+        self._loaded = True
+        if older:
+            await self._store.async_save(self._snapshot())
         self.config_entry.async_on_unload(async_track_time_change(self.hass, self._nightly, hour=3, minute=5, second=0))
         if weather := self.config_entry.options.get(CONF_WEATHER):
             # Rückrufe müssen @callback sein – sonst führt HA sie in einem Hilfs-Thread aus
@@ -270,6 +282,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             _LOGGER.debug("Device data not readable: %s", err)
 
     def _save(self) -> None:
+        if self._closing:
+            return  # `async_shutdown` stores the last state, later on the file belongs to the next coordinator
         self._store.async_delay_save(self._snapshot, 2)
 
     def _snapshot(self) -> dict[str, Any]:
@@ -714,7 +728,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
                 raw.update(_profile_to_dict(clouded))
                 await self._rewrite(current)
             else:
-                await self._command(self.client.save_profile(clouded, expected_times=current.times))
+                await self._write_profile(clouded, current)
                 self.async_set_updated_data(replace(self.data, profile=clouded))
             window = f"{_hhmm(prog.cloud_from)}–{_hhmm(prog.cloud_to)}"
             self._note(f"clouds in {current.name}: intensity {i}, motion {m if i else 0}, {window}")
@@ -731,15 +745,18 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
 
     @asynccontextmanager
     async def _program_work(self) -> AsyncIterator[None]:
-        """Hold the lock; after an unload the next coordinator is in charge of the stored originals."""
         async with self._program_lock:
-            if self._closing:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="command_failed",
-                    translation_placeholders={"error": "integration is being reloaded"},
-                )
+            self._check_open()
             yield
+
+    def _check_open(self) -> None:
+        """After an unload the next coordinator is in charge of the profiles."""
+        if self._closing:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"error": "integration is being reloaded"},
+            )
 
     def _use_template(self, index: int) -> dict[str, Any] | None:
         """Original of this profile; one of another profile (week plan) is parked, never overwritten."""
@@ -752,7 +769,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         if prog.template is not None and prog.template.get("stale"):
             if not prog.rewrites:
                 return None
-            prog.template = {k: v for k, v in prog.template.items() if k != "stale"}
+            prog.template = {**_profile_to_dict(_profile_from_dict(prog.template)), "written": None}
             self._save()
         return prog.template
 
@@ -763,44 +780,69 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         prog.parked = [t for t in prog.parked if t["index"] != index]
         self._save()
 
-    def _replace_original(self, new: HeliaLuxProfile) -> None:
-        """A profile just written on purpose is the new original, else the next night would undo it."""
-        prog = self.program
-        if not prog.rewrites:
-            self._forget_original(new.index)  # nothing is computed from it, and the lamp has the new one
-            return
-        for raw in (prog.template, *prog.parked):
-            if raw is not None and raw["index"] == new.index:
-                raw.update(_profile_to_dict(new), written=[])
-                raw.pop("stale", None)
+    def _set_aside(self, raw: dict[str, Any]) -> None:
+        """Not written back any more, but not lost: like a leftover of an older version."""
+        raw["stale"] = True
         self._save()
+
+    async def _write_profile(self, new: HeliaLuxProfile, current: HeliaLuxProfile) -> HeliaLuxProfile | None:
+        """The only way a profile gets into the lamp. Returns what the lamp has afterwards, None if it does not say."""
+        if _curve(new) == _curve(current) and new.name == current.name:
+            return current
+        self._check_open()
+        await self._command(self.client.save_profile(new, expected_times=current.times))
+        if self._closing:
+            return None
+        try:
+            return await self.client.profile(new.index)
+        except HeliaLuxError as err:
+            _LOGGER.debug("Profile P%s not read back: %s", new.index + 1, err)
+            return None
 
     async def _write_computed(self, raw: dict[str, Any], new: HeliaLuxProfile, current: HeliaLuxProfile) -> None:
         """Replace the profile in the lamp by a computed one; its original is on disk before that."""
-        before = [_curve(current)] if _untouched(raw, current) else []
-        raw["written"] = [*before, _curve(new)]  # if the answer gets lost, either one can be in the lamp
-        await self._store.async_save(self._snapshot())
-        await self._command(self.client.save_profile(new, expected_times=current.times))
-        raw["written"] = [_curve(new)]
-        try:
-            stored = await self.client.profile(new.index)
-        except HeliaLuxError as err:
-            _LOGGER.debug("Profile P%s not read back: %s", new.index + 1, err)
-        else:
-            raw["written"] = [_curve(stored)]  # as the lamp reports it, should it store something slightly different
+        self._check_open()
+        raw.pop("tries", None)
+        if _curve(new) != _curve(current):
+            raw["written"] = None  # until the lamp confirms it
+            await self._store.async_save(self._snapshot())
+        stored = await self._write_profile(new, current)
+        raw["written"] = _curve(stored) if stored else None
         self._save()
 
     async def _restore(self, raw: dict[str, Any]) -> HeliaLuxProfile:
-        """Write an original back, unless the profile was changed on the lamp since; returns what the lamp has now."""
+        """Write an original back, unless the profile was changed on the lamp since; returns what the lamp has now.
+
+        The original is dropped only once the lamp reports it back.
+        """
         original = _profile_from_dict(raw)
         current: HeliaLuxProfile = await self._command(self.client.profile(original.index))
-        if not _untouched(raw, current):
-            self._note(f"profile {current.name} was changed on the lamp, that stays")
-        elif _curve(current) != _curve(original):
-            original = replace(original, name=current.name)
-            await self._command(self.client.save_profile(original, expected_times=current.times))
+        if _changed(raw, current):
+            if _curve(current)[:2] != raw["written"][:2]:
+                self._note(f"profile {current.name} was changed on the lamp, that stays")
+                self._set_aside(raw)
+                return current
+            # Only the clouds were changed: the original brightness with the new clouds.
+            if current.times == original.times:
+                original = replace(original, cloud_intensity=current.cloud_intensity, cloud_motion=current.cloud_motion)
+            else:
+                original = original.with_clouds(*current.clouds, self.program.cloud_from, self.program.cloud_to)
+            raw.update(_profile_to_dict(original))
+        if _curve(current) != _curve(original):
+            raw["written"] = _curve(current)  # if the answer gets lost, the lamp has either this or the original
+            stored = await self._write_profile(replace(original, name=current.name), current)
+            if stored is None:
+                self._save()
+                return replace(original, name=current.name)  # most likely; the next attempt looks again
+            if _curve(stored) != _curve(original):
+                raw["written"], raw["tries"] = _curve(stored), raw.get("tries", 0) + 1
+                self._save()
+                if raw["tries"] >= RESTORE_TRIES:
+                    self._note(f"the lamp does not take the original of profile {current.name}", logging.WARNING)
+                    self._set_aside(raw)
+                return stored
             self._note(f"profile {current.name} back to the original")
-            current = original
+            current = stored
         self._forget_original(original.index)
         return current
 
@@ -809,6 +851,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._originals_tried = dt_util.utcnow()
         failed: HomeAssistantError | None = None
         for raw in self.program.originals:
+            self._check_open()
             try:
                 profile = await self._restore(raw)
             except HomeAssistantError as err:
@@ -859,7 +902,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             current = fetched
         raw = self._use_template(current.index)
         if raw is None:
-            raw = prog.template = {**_profile_to_dict(current), "written": []}
+            raw = prog.template = {**_profile_to_dict(current), "written": None}
         result = replace(_profile_from_dict(raw), name=current.name)
         if prog.sun_on:
             today = dt_util.now().date()
@@ -955,7 +998,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         index = self.profile_index(profile)
         current: HeliaLuxProfile = await self._command(self.client.profile(index))
         raw = next((t for t in self.program.originals if t["index"] == index), None)
-        if raw is None or (not self.program.rewrites and not _untouched(raw, current)):
+        if raw is None or (not self.program.rewrites and _changed(raw, current)):
             return current
         return replace(_profile_from_dict(raw), name=current.name)
 
@@ -993,9 +1036,17 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
                 ci = tuple(cur_i if on else 0 for on in lit)
                 cm = tuple(cur_m if on and cur_i else 0 for on in lit)
             new = HeliaLuxProfile(index, name or current.name, tuple(times), channels, ci, cm)
-            await self._command(self.client.save_profile(new, expected_times=current.times))
+            stored = await self._write_profile(new, current)
             self._note(f'profile P{index + 1} "{new.name}" saved ({len(times)} points)')
-            self._replace_original(new)
+            for raw in (self.program.template, *self.program.parked):
+                if raw is not None and raw["index"] == index:
+                    # Written on purpose, so it is the new original, else the next night would undo it.
+                    raw.update(_profile_to_dict(new), written=_curve(stored or current))
+                    raw.pop("stale", None)
+                    raw.pop("tries", None)
+            if not self.program.rewrites and stored and _curve(stored) == _curve(new):
+                self._forget_original(index)  # nothing is computed from it, and the lamp has it
+            await self._store.async_save(self._snapshot())
         self._profiles_at = None
         await self.async_refresh()
         if self.program.rewrites and index == self.data.status.profile_index:
@@ -1026,8 +1077,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._fade_goal = goal  # stored, the transition goes on after the restart
         self._closing = True
         async with self._program_lock:  # let a running profile change finish, its original belongs into the store
-            pass
-        await self._store.async_save(self._snapshot())  # nicht auf das verzögerte Speichern warten (Neuladen)
+            if self._loaded:  # else the file would be overwritten with defaults
+                await self._store.async_save(self._snapshot())
         await super().async_shutdown()
 
 

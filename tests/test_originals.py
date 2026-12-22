@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from copy import deepcopy
 from datetime import timedelta
 from typing import Any
@@ -13,11 +14,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.helialux.api import HeliaLuxError
 from custom_components.helialux.const import DOMAIN
-from custom_components.helialux.coordinator import _profile_to_dict
+from custom_components.helialux.coordinator import HeliaLuxCoordinator, _profile_to_dict
 
 from .conftest import ENTRY_ID, FakeLamp
 
@@ -420,3 +421,173 @@ async def test_no_profile_change_after_unload(hass: HomeAssistant, on_profile, l
     with pytest.raises(HomeAssistantError):
         await old.async_set_program("acclim_on", True)
     assert lamp.profiles == before
+
+
+async def restart(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def pedits(lamp: FakeLamp) -> int:
+    return sum(path == "pedit" for path, _ in lamp.posts)
+
+
+async def test_reload_while_the_lamp_is_slow(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory
+):
+    """Home Assistant waits 10 s for the old coordinator, the lamp takes longer: no write behind the new one's back."""
+    await call(hass, "switch", "turn_on", ACCLIM)
+    await day(hass, freezer, lamp, WEEKEND)
+    old, reading, answer = on_profile.runtime_data, asyncio.Event(), asyncio.Event()
+
+    async def slow(method: str, path: str, data: Any = None) -> str:
+        if path == "profeditvars.js":
+            reading.set()
+            await answer.wait()
+        return await lamp.request(method, path, data)
+
+    with patch.object(old.client, "_request", slow):
+        off = hass.async_create_background_task(old.async_set_program("acclim_on", False), "service call")
+        await reading.wait()
+        reload = hass.async_create_background_task(hass.config_entries.async_reload(on_profile.entry_id), "reload")
+        for _ in range(50):
+            await asyncio.sleep(0)
+        freezer.tick(11)  # Home Assistant gives up waiting
+        for _ in range(50):
+            await asyncio.sleep(0)
+        waits = not reload.done()  # the new one waits for the old one's state
+        before = pedits(lamp)
+        answer.set()
+        with suppress(HomeAssistantError):  # refused, the entry is unloaded
+            await off
+        assert waits and pedits(lamp) == before
+    assert await reload
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert on_profile.runtime_data is not old
+    assert on_profile.runtime_data.program.acclim_on is False
+    assert white(lamp, WEEKDAY) == white(lamp, WEEKEND) == 65  # made up for by the new one
+
+
+async def test_unload_before_the_store_was_read_keeps_it(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, hass_storage: dict[str, Any]
+):
+    await call(hass, "switch", "turn_on", ACCLIM)
+    c = HeliaLuxCoordinator(hass, on_profile, on_profile.runtime_data.client)
+    await c.async_shutdown()
+    assert hass_storage[KEY]["data"]["program"]["template"]["index"] == WEEKDAY
+
+
+async def test_update_then_failed_switch_off_then_restart(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory
+):
+    """The original of an older version is in use at the update, so it is no leftover later on either."""
+    original = deepcopy(lamp.profiles)
+    await call(hass, "switch", "turn_on", ACCLIM)
+    del on_profile.runtime_data.program.template["written"]  # as the older version stores it
+    await restart(hass, on_profile)
+    await fail_to_switch_off(hass, lamp)
+    await restart(hass, on_profile)
+    await later(hass, freezer, 11)
+    assert lamp.profiles == original
+
+
+@pytest.mark.parametrize("lost", ["nothing", "answer", "reading back"])
+async def test_lamp_that_stores_something_slightly_different(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory, lost: str
+):
+    """Rounded by the lamp: not mistaken for a change by the user, and not written forever."""
+    save = lamp.pedit
+
+    def even(body: str) -> str:
+        reply = save(body)
+        stored = lamp.profiles[lamp.editor]
+        stored["CH"] = [[v - v % 2 for v in ch] for ch in stored["CH"]]
+        return reply
+
+    def lossy(body: str) -> str:
+        reply = even(body)
+        if lost == "answer":
+            raise HeliaLuxError("pedit: TimeoutError")
+        lamp.fail_next = lost == "reading back"
+        return reply
+
+    with patch.object(lamp, "pedit", lossy), suppress(HomeAssistantError):
+        await call(hass, "switch", "turn_on", ACCLIM)
+    writes = 0
+
+    def counted(body: str) -> str:
+        nonlocal writes
+        writes += 1
+        return even(body)
+
+    with patch.object(lamp, "pedit", counted):
+        await call(hass, "switch", "turn_off", ACCLIM)
+        assert white(lamp, WEEKDAY) == 64
+        for _ in range(8):
+            await later(hass, freezer, 11)
+    assert writes == 3
+    c = on_profile.runtime_data
+    assert c.program.restore_due is False
+    assert max(c.program.template["channels"][0]) == 65  # set aside, not deleted
+
+
+async def test_restore_the_lamp_did_not_store(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory
+):
+    """Answered with OK but not stored: done only once the lamp reports the original."""
+    original = deepcopy(lamp.profiles)
+    await call(hass, "switch", "turn_on", ACCLIM)
+    with patch.object(lamp, "pedit", lambda body: "{}"):
+        await call(hass, "switch", "turn_off", ACCLIM)
+    assert on_profile.runtime_data.program.restore_due is True
+    await later(hass, freezer, 11)
+    assert lamp.profiles == original
+
+
+async def test_edit_in_the_app_sets_the_original_aside(hass: HomeAssistant, on_profile, lamp: FakeLamp):
+    """The edit stays in the lamp, the original is not deleted."""
+    await call(hass, "switch", "turn_on", ACCLIM)
+    edited = edit_in_app(lamp, WEEKDAY)
+    await call(hass, "switch", "turn_off", ACCLIM)
+    assert lamp.profiles == edited
+    template = on_profile.runtime_data.program.template
+    assert template["stale"] is True and max(template["channels"][0]) == 65
+
+
+@pytest.mark.parametrize("switch", [ACCLIM, SUN])
+async def test_only_clouds_changed_in_the_app(hass: HomeAssistant, on_profile, lamp: FakeLamp, switch: str):
+    """No reason to stay dimmed or shifted: the original goes back with the new clouds."""
+    original = deepcopy(lamp.profiles)
+    await call(hass, "switch", "turn_on", switch)
+    assert lamp.profiles != original
+    lamp.profiles[WEEKDAY]["cI"] = [2 if v else 0 for v in lamp.profiles[WEEKDAY]["CH"][0]]
+    lamp.profiles[WEEKDAY]["cM"] = [1 if v else 0 for v in lamp.profiles[WEEKDAY]["CH"][0]]
+    await call(hass, "switch", "turn_off", switch)
+    now = lamp.profiles[WEEKDAY]
+    assert (now["times"], now["CH"]) == (original[WEEKDAY]["times"], original[WEEKDAY]["CH"])
+    assert max(now["cI"]) == 2 and max(now["cM"]) == 1
+
+
+async def test_set_profile_is_on_disk_when_it_returns(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+):
+    await call(hass, "switch", "turn_on", ACCLIM)
+    await day(hass, freezer, lamp, WEEKEND)
+    await call(hass, DOMAIN, "set_profile", LIGHT, points=POINTS, profile=f"P{WEEKDAY + 1}")
+    (parked,) = hass_storage[KEY]["data"]["program"]["parked"]
+    assert parked["index"] == WEEKDAY and max(parked["channels"][0]) == 80
+
+
+async def test_same_profile_is_not_written_again(hass: HomeAssistant, on_profile, lamp: FakeLamp):
+    """Clouds from the weather without light in their window: nothing changes, so nothing is written."""
+    c = on_profile.runtime_data
+    c.program.cloud_from, c.program.cloud_to = 1300, 1380
+    await c.async_set_clouds(2, 2)  # adds the points of the window once
+    before = pedits(lamp)
+    for _ in range(5):
+        await c.async_set_clouds(2, 2)
+    assert pedits(lamp) == before
+    await call(hass, "switch", "turn_on", ACCLIM)
+    before = pedits(lamp)
+    await c._apply_program()  # same day, same brightness
+    assert pedits(lamp) == before

@@ -24,7 +24,7 @@ from .const import (
     OLD_VERSION_ISSUE,
     STORAGE_VERSION,
 )
-from .coordinator import HeliaLuxCoordinator
+from .coordinator import PROFILE_LOCKS, HeliaLuxCoordinator
 from .old_version import MOVING_OVER_URL, async_old_version_installed
 
 PLATFORMS = [
@@ -145,3 +145,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: HeliaLuxConfigEntry) ->
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Beim Löschen auch den gespeicherten Wunschzustand entfernen (.storage/helialux.<entry_id>)."""
     await Store[dict[str, Any]](hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()
+    hass.data.get(PROFILE_LOCKS, {}).pop(entry.entry_id, None)
