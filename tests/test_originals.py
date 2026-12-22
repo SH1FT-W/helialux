@@ -591,3 +591,36 @@ async def test_same_profile_is_not_written_again(hass: HomeAssistant, on_profile
     before = pedits(lamp)
     await c._apply_program()  # same day, same brightness
     assert pedits(lamp) == before
+
+
+@pytest.mark.parametrize("ends", ["switched off", "by itself"])
+async def test_lamp_still_shows_the_old_profile_right_after_writing(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory, ends: str
+):
+    """The first answer after a write is the old profile: the dimmed one is not mistaken for a change in the app."""
+    save, read, before = lamp.pedit, lamp.profeditvars, {}
+
+    def pedit(body: Any) -> Any:
+        before[lamp.editor] = deepcopy(lamp.profiles[lamp.editor])
+        return save(body)
+
+    def profeditvars() -> Any:
+        if lamp.editor not in before:
+            return read()
+        now = lamp.profiles[lamp.editor]
+        lamp.profiles[lamp.editor] = before.pop(lamp.editor)
+        try:
+            return read()
+        finally:
+            lamp.profiles[lamp.editor] = now
+
+    with patch.object(lamp, "pedit", pedit), patch.object(lamp, "profeditvars", profeditvars):
+        await call(hass, "number", "set_value", "number.trigon_190_acclim_weeks", value=1)
+        await call(hass, "switch", "turn_on", ACCLIM)
+        assert white(lamp, WEEKDAY) == 32
+        if ends == "switched off":
+            await call(hass, "switch", "turn_off", ACCLIM)
+        else:
+            for _ in range(9):
+                await day(hass, freezer, lamp, WEEKDAY)
+    assert white(lamp, WEEKDAY) == 65

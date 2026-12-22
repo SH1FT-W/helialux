@@ -807,6 +807,9 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             raw["written"] = None  # until the lamp confirms it
             await self._store.async_save(self._snapshot())
         stored = await self._write_profile(new, current)
+        # A lamp that still shows the previous profile has not confirmed anything: unknown, not "changed" later.
+        if stored is not None and _curve(stored) == _curve(current) != _curve(new):
+            stored = None
         raw["written"] = _curve(stored) if stored else None
         self._save()
 

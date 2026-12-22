@@ -8,6 +8,8 @@
 - **Fix:** if the lamp is unreachable when you switch sun cycle or acclimatization off, or in the last night of the acclimatization, the original profiles are written back once the lamp answers again. Before, they stayed changed. A profile that cannot be written no longer holds up the others.
 - When sun cycle and acclimatization are switched off, a profile that was changed in the Juwel app since Home Assistant last wrote it stays as it is, instead of being replaced by the original. If only its clouds were changed, the original goes back with the new clouds. The original is not deleted: it is used again when sun cycle or acclimatization is switched on while that profile runs. To replace it for good, write the profile with `helialux.set_profile`.
 - An original counts as written back only once the lamp reports it. If the lamp does not take it, Home Assistant stops after three attempts and logs a warning.
+- A lamp that still reports the previous profile right after writing no longer makes Home Assistant take its own dimmed
+  profile for a change made in the app.
 - **Fix:** reloading the integration while the lamp is slow to answer could leave a profile dimmed: the previous instance still wrote after the new one had started.
 - A profile the lamp already has is not written again. Before, clouds from the weather wrote it every 30 minutes if there was no light in the cloud window.
 - **Fix:** the original is stored before the lamp gets the changed profile. A power cut of the Home Assistant machine right after that could turn the dimmed profile into the original.
