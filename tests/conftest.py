@@ -210,6 +210,6 @@ async def setup(hass: HomeAssistant, lamp: FakeLamp):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     yield entry
-    if entry.state.recoverable:
+    if entry.state.recoverable and hass.config_entries.async_get_entry(entry.entry_id):
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()

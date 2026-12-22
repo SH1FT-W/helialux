@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fix:** removing the lamp left the notice about its wrong clock under Repairs until the next restart. It now goes with it.
+
 ## 26.12.4 – 22.12.2026
 
 - **Fix: different profiles per weekday with sun cycle or acclimatization.** Home Assistant kept only one original profile. When the week plan switched to another profile, the first original was lost: that profile stayed changed in the lamp for good, and acclimatization dimmed it again every time it came back (50 % of 50 %). Now every profile has its own original, and all of them are written back when both switches are off. If one of your profiles is already too dark, write it again in the Juwel app or with `helialux.set_profile` while both switches are off.

@@ -199,6 +199,19 @@ async def test_clock_drift_issue(hass: HomeAssistant, setup, lamp: FakeLamp, fre
     assert issues.async_get_issue(DOMAIN, f"clock_drift_{ENTRY_ID}") is not None
 
 
+async def test_clock_drift_issue_removed_with_the_entry(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
+    from homeassistant.util import dt as dt_util
+
+    now = dt_util.now()
+    lamp.minutes = (now.hour * 60 + now.minute + 30) % 1440
+    await tick(hass, freezer)
+    issue = (DOMAIN, f"clock_drift_{ENTRY_ID}")
+    assert issue in ir.async_get(hass).issues
+    await hass.config_entries.async_remove(ENTRY_ID)
+    await hass.async_block_till_done()
+    assert issue not in ir.async_get(hass).issues
+
+
 async def test_daytime_simulation_and_numbers(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
     await hass.services.async_call(
         "number",

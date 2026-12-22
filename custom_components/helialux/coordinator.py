@@ -200,6 +200,10 @@ class Stats:
     log: list[str] = field(default_factory=list)
 
 
+def clock_drift_issue_id(entry: ConfigEntry) -> str:
+    return f"clock_drift_{entry.entry_id}"
+
+
 class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
     """Fragt die Lampe ab und führt alle Schaltbefehle aus."""
 
@@ -268,7 +272,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._fade_resume = self._fade_goal is not None
         self._loaded = True
         if older:
-            await self._store.async_save(self._snapshot())
+            await self._async_store()
         self.config_entry.async_on_unload(async_track_time_change(self.hass, self._nightly, hour=3, minute=5, second=0))
         if weather := self.config_entry.options.get(CONF_WEATHER):
             # Rückrufe müssen @callback sein – sonst führt HA sie in einem Hilfs-Thread aus
@@ -384,8 +388,21 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             return None
         return max(0, round((self.desired.expires - dt_util.utcnow()).total_seconds() / 60))
 
+    @property
+    def _removed(self) -> bool:
+        """Entry deleted: a poll or command still running must not bring its files or repair notices back."""
+        return self.hass.config_entries.async_get_entry(self.config_entry.entry_id) is None
+
+    async def _async_store(self) -> None:
+        if self._removed:
+            await self._store.async_remove()  # also drops a delayed save that is still waiting
+        else:
+            await self._store.async_save(self._snapshot())
+
     def _check_clock_issue(self, offset: int | None) -> None:
-        issue_id = f"clock_drift_{self.config_entry.entry_id}"
+        if self._removed:
+            return
+        issue_id = clock_drift_issue_id(self.config_entry)
         if offset is not None and abs(offset) >= CLOCK_DRIFT_ISSUE_MIN:
             ir.async_create_issue(
                 self.hass,
@@ -805,7 +822,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         raw.pop("tries", None)
         if _curve(new) != _curve(current):
             raw["written"] = None  # until the lamp confirms it
-            await self._store.async_save(self._snapshot())
+            await self._async_store()
         stored = await self._write_profile(new, current)
         # A lamp that still shows the previous profile has not confirmed anything: unknown, not "changed" later.
         if stored is not None and _curve(stored) == _curve(current) != _curve(new):
@@ -1049,7 +1066,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
                     raw.pop("tries", None)
             if not self.program.rewrites and stored and _curve(stored) == _curve(new):
                 self._forget_original(index)  # nothing is computed from it, and the lamp has it
-            await self._store.async_save(self._snapshot())
+            await self._async_store()
         self._profiles_at = None
         await self.async_refresh()
         if self.program.rewrites and index == self.data.status.profile_index:
@@ -1081,7 +1098,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._closing = True
         async with self._program_lock:  # let a running profile change finish, its original belongs into the store
             if self._loaded:  # else the file would be overwritten with defaults
-                await self._store.async_save(self._snapshot())
+                await self._async_store()
         await super().async_shutdown()
 
 

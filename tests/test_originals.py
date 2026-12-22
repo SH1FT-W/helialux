@@ -624,3 +624,37 @@ async def test_lamp_still_shows_the_old_profile_right_after_writing(
             for _ in range(9):
                 await day(hass, freezer, lamp, WEEKDAY)
     assert white(lamp, WEEKDAY) == 65
+
+
+async def test_remove_while_a_profile_change_runs(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory, hass_storage
+):
+    """HA waits 10 s at most for the unload; a slow lamp that answers later must not bring the file back."""
+    await call(hass, "switch", "turn_on", ACCLIM)
+    await day(hass, freezer, lamp, WEEKEND)
+    coordinator, reading, answer = on_profile.runtime_data, asyncio.Event(), asyncio.Event()
+
+    async def slow(method, path, data=None):
+        if path == "profeditvars.js":
+            reading.set()
+            await answer.wait()
+        return await lamp.request(method, path, data)
+
+    with patch.object(coordinator.client, "_request", slow):
+        change = hass.async_create_background_task(coordinator.async_set_program("acclim_on", False), "change")
+        await reading.wait()
+        removal = hass.async_create_background_task(hass.config_entries.async_remove(on_profile.entry_id), "remove")
+        for _ in range(50):
+            await asyncio.sleep(0)
+        freezer.tick(11)
+        for _ in range(50):
+            await asyncio.sleep(0)
+        assert removal.done()
+        answer.set()
+        with suppress(HomeAssistantError):
+            await change
+    await hass.async_block_till_done(wait_background_tasks=True)
+    freezer.tick(60)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert KEY not in hass_storage
