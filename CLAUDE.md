@@ -12,7 +12,6 @@ Umstieg nur von Hand (README „Moving over“). Kein Code von dort übernommen 
 - Repo ist **öffentlich**: nichts Persönliches ins Repo (keine Namen, echten IPs/MACs/Profilnamen, Heimnetz-Details,
   lokalen Pfade). Testdaten bleiben fiktiv (192.0.2.x, 02:00:00:00:00:01, Profile wie `My_Profile`).
 - README, CHANGELOG, Release-Notizen, Issue-Texte und Commit-Texte auf Englisch.
-- Lokal committen ok, Push und Releases nur nach Rückfrage.
 
 ## Aufbau (`custom_components/helialux/`)
 - `api.py` Lampe über HTTP (`*vars.js` lesen, `POST /stat`, `/week.html`, `/pedit`); eine Anfrage nach der anderen.
@@ -35,8 +34,7 @@ Umstieg nur von Hand (README „Moving over“). Kein Code von dort übernommen 
   Entity-IDs englisch wie bei MrSleeps, damit der Umstieg von Hand Verlauf und Automationen behält (`entity.py` setzt sie für neue Entitäten).
 
 ## Version
-Versionen über `tools/next-version` (Regeln in der globalen CLAUDE.md); Tag + Release-Titel = genau die
-manifest-Version. `CHANGELOG.md` `## YY.M.N – DD.MM.YYYY`, englisch. Die Versions-Badge im README und die
+`CHANGELOG.md` `## YY.M.N – DD.MM.YYYY`, englisch. Die Versions-Badge im README und die
 Versionszeile der Projektseite (`docs/index.html`) lesen die manifest.json selbst.
 
 ## Prüfen
@@ -51,9 +49,6 @@ Versionszeile der Projektseite (`docs/index.html`) lesen die manifest.json selbs
   Push/PR auf main, montags zusätzlich gegen die neueste HA; Abdeckungsgrenze 96 % (`--cov-fail-under`).
   Pakete der CI in `requirements_test.txt` (HA 2026.9.3). `.github/workflows/hacs.yml`: HACS-Validierung.
 - `tools/next-version` und `tools/pruefe-uebersetzungen.py` sind byteidentische Kopien der Vorlagen.
-- README-Bilder aus `docs/readme-images.json` mit `theme/v2/readme-images/render.mjs <repo>` aus sh1ft-w.github.io:
-  Titel-Banner `docs/images/readme-title-{light,dark}.webp` (2560 × 880) plus `readme-title-social.png` (1280 × 640) für die
-  GitHub-Vorschau, aus `title.name`, `title.line` und drei `title.lanes`. README- und Seitenaufbau nach
-  `repo-vorlagen/readme-muster.md` (Design v2: Hero mit den drei Bahnen, kein Titelbild im Hero).
+- README, Projektseite und Bilder (`docs/readme-images.json`) nach `repo-vorlagen/readme-muster.md`.
 - Live: in einer Test-HA mit einer echten Lampe; danach die Lampe wieder dem eigenen Profil überlassen (manuelle
   Farbsimulation aus).
