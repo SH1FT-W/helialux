@@ -917,3 +917,16 @@ async def test_change_on_lamp_beats_stored_fade(hass: HomeAssistant, setup, lamp
 @pytest.mark.parametrize("bad", ["x", {}, {"levels": "x", "until": "2026-01-01T00:00:00+00:00"}, {"levels": [1] * 4}])
 async def test_broken_fade_data_is_ignored(hass: HomeAssistant, setup, bad: object):
     assert setup.runtime_data._stored_fade(bad) is None
+
+
+async def test_fade_continues_when_lamp_is_a_step_ahead(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
+    """Stopped while a step was on its way: the lamp has it, Home Assistant does not. Still the same transition."""
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHT, "transition": 600}, blocking=True)
+    await tick(hass, freezer, 7)
+    assert await hass.config_entries.async_unload(setup.entry_id)
+    lamp.levels = [round(v * 0.9) for v in lamp.levels]
+    assert await hass.config_entries.async_setup(setup.entry_id)
+    await hass.async_block_till_done()
+    for _ in range(120):
+        await tick(hass, freezer, 10)
+    assert lamp.levels == [0, 0, 0, 0]

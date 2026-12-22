@@ -172,7 +172,7 @@ Set again by hand: device automations, area, custom names and icons, labels, voi
 - **Close the lamp's web interface.** While it is open in a browser, it sends its own slider values every second and overwrites Home Assistant.
 - **One request at a time.** The lamp only handles one, so all commands run one after the other. Changes in the Juwel app show up within the poll interval.
 - **Daytime simulation wins.** Start it on the lamp and Home Assistant steps back.
-- **Your original profiles are kept.** Sun cycle and acclimatization rewrite the active profile. With different profiles per weekday, Home Assistant keeps the original of each one; when both are off, it writes them all back. A profile written with `helialux.set_profile` meanwhile becomes the new original, and `helialux.get_profile` returns the original.
+- **Your original profiles are kept.** Sun cycle and acclimatization rewrite the active profile. With different profiles per weekday, Home Assistant keeps the original of each one; when both are off, it writes them all back. If the lamp is unreachable at that moment, Home Assistant tries again every night. While one of them is on, change your profiles with `helialux.set_profile`: that becomes the new original. Changes made to them in the Juwel app get overwritten. `helialux.get_profile` returns the original.
 
 <details>
 <summary>Troubleshooting</summary>

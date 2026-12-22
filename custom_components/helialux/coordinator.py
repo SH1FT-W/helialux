@@ -118,6 +118,7 @@ class ProgramSettings:
     acclim_since: str | None = None
     template: dict[str, Any] | None = None  # Original-Profil, aus dem Sonne/Eingewöhnung täglich rechnen
     parked: list[dict[str, Any]] = field(default_factory=list)  # originals of the profiles not running today
+    restore_due: bool = False  # both are off, but the originals are not all back in the lamp yet
     weather_on: bool = False  # Wolken nach echtem Wetter
 
     def as_dict(self) -> dict[str, Any]:
@@ -189,7 +190,9 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._profiles_at: datetime | None = None
         self._last_command: datetime | None = None
         self._fade: asyncio.Task[None] | None = None
-        self._fade_goal: tuple[tuple[int, ...], datetime] | None = None  # target and end of a running transition
+        self._fade_goal: tuple[tuple[int, ...], datetime, tuple[int, ...]] | None = (
+            None  # running transition: target, end, start
+        )
         self._fade_resume = False  # a restart interrupted it: go on after the first poll
         self._maintaining = False
         self._last_restore: datetime | None = None
@@ -208,7 +211,11 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self.daytime_position_h = float(stored.get("daytime_position_h", 12.0))
         self.daytime_duration_h = float(stored.get("daytime_duration_h", 1.0))
         self.keep_manual = bool(stored.get("keep_manual", True))
-        self.program = ProgramSettings.from_dict(stored.get("program") or {})
+        self.program = prog = ProgramSettings.from_dict(stored.get("program") or {})
+        if prog.template is not None and not (prog.sun_on or prog.acclim_on or prog.restore_due):
+            # Left behind by an older version. The profile may have been repaired in the app since then, so it is
+            # never written back unprompted; it counts again when its profile runs and one of the two is switched on.
+            prog.template["stale"] = True
         self._fade_goal = self._stored_fade(stored.get("fade"))
         self._fade_resume = self._fade_goal is not None
         self.config_entry.async_on_unload(async_track_time_change(self.hass, self._nightly, hour=3, minute=5, second=0))
@@ -234,20 +241,27 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             "daytime_duration_h": self.daytime_duration_h,
             "keep_manual": self.keep_manual,
             "program": self.program.as_dict(),
-            "fade": {"levels": list(self._fade_goal[0]), "until": self._fade_goal[1].isoformat()}
+            "fade": {
+                "levels": list(self._fade_goal[0]),
+                "until": self._fade_goal[1].isoformat(),
+                "start": list(self._fade_goal[2]),
+            }
             if self._fade_goal
             else None,
         }
 
     @staticmethod
-    def _stored_fade(data: Any) -> tuple[tuple[int, ...], datetime] | None:
-        """Target and end of a transition that was running when Home Assistant stopped."""
+    def _stored_fade(data: Any) -> tuple[tuple[int, ...], datetime, tuple[int, ...]] | None:
+        """Target, end and start of a transition that was running when Home Assistant stopped."""
         if not isinstance(data, dict):
             return None
-        levels, until = data.get("levels"), dt_util.parse_datetime(str(data.get("until") or ""))
-        if not isinstance(levels, list) or until is None or until.tzinfo is None:
+        levels, start = data.get("levels"), data.get("start")
+        until = dt_util.parse_datetime(str(data.get("until") or ""))
+        if not isinstance(levels, list) or not isinstance(start, list) or len(levels) != len(start):
             return None
-        return tuple(int(v) for v in levels), until
+        if not levels or until is None or until.tzinfo is None:
+            return None
+        return tuple(int(v) for v in levels), until, tuple(int(v) for v in start)
 
     # --- Abfrage -------------------------------------------------------------------------------------
 
@@ -462,13 +476,15 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._fade_resume = False
         want = self.desired
         if status.color_simulation:
-            changed = status.levels != want.levels
+            changed = self._fade_goal is not None and not _on_the_way(
+                status.levels, self._fade_goal[2], self._fade_goal[0]
+            )
         else:
             changed = status.daytime_simulation or not self.keep_manual  # the profile may run again
         if self._fade_goal is None or want.mode != MODE_MANUAL or changed:
             self._fade_goal = None  # changed on the lamp meanwhile: that stays
             return
-        target, until = self._fade_goal
+        target, until, _ = self._fade_goal
         left = max(0.0, (until - dt_util.utcnow()).total_seconds())
         largest = max((abs(t - c) for t, c in zip(target, status.levels, strict=False)), default=0)
         steps = max(1, min(int(left / FADE_MIN_GAP), largest))
@@ -493,7 +509,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             self.desired.last_on = target
         await self._command(self._write(first, step=True))
         if steps > 1:
-            self._fade_goal = (levels, dt_util.utcnow() + timedelta(seconds=transition - transition / steps))
+            until = dt_util.utcnow() + timedelta(seconds=transition - transition / steps)
+            self._fade_goal = (target, until, current)
             self._save()
             self._fade = self.config_entry.async_create_background_task(
                 self.hass, self._run_fade(current, levels, steps, transition / steps), f"{DOMAIN} transition"
@@ -612,9 +629,12 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         profiles = self.data.profiles
         week = list(profiles.week) if len(profiles.week) == 7 else [self.data.status.profile_index] * 7
         week[day] = index
+        before = self.data.status.profile_index
         await self._command(self.client.set_week(tuple(week), profiles.names))
         self._profiles_at = None
         await self.async_refresh()
+        if (self.program.sun_on or self.program.acclim_on) and self.data.status.profile_index != before:
+            await self._apply_program()  # today's profile changed: not at full brightness until the next night
 
     async def async_set_clouds(self, intensity: int | None = None, motion: int | None = None) -> None:
         """Wolken (0–3) im heute aktiven Profil – nur im Wolken-Fenster (von/bis), nur wo Licht brennt."""
@@ -622,7 +642,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_profiles")
         index = self.data.status.profile_index
         current = await self._command(self.client.profile(index))
-        base = self._use_template(index) or current
+        template = self._use_template(index)
+        base = template or current
         cur_i, cur_m = current.clouds
         i = cur_i if intensity is None else max(0, min(3, intensity))
         m = cur_m if motion is None else max(0, min(3, motion))
@@ -630,7 +651,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             m = 2  # Wolken ohne Zug stehen still – mittlerer Zug als sinnvoller Start
         prog = self.program
         clouded = base.with_clouds(i, m, prog.cloud_from, prog.cloud_to)
-        if prog.template is not None:
+        if template is not None:
             prog.template = _profile_to_dict(clouded)
             self._save()
             await self._apply_program(current)
@@ -658,12 +679,19 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             prog.template = next((t for t in others if t["index"] == index), None)
             prog.parked = [t for t in others if t["index"] != index]
             self._save()
-        return _profile_from_dict(prog.template) if prog.template else None
+        if prog.template is None:
+            return None
+        if prog.template.get("stale"):
+            if not (prog.sun_on or prog.acclim_on):
+                return None
+            prog.template = {k: v for k, v in prog.template.items() if k != "stale"}
+            self._save()
+        return _profile_from_dict(prog.template)
 
     def _original(self, index: int) -> HeliaLuxProfile | None:
         """The profile before sun cycle and acclimatization, if they rewrote it."""
         found = next((t for t in (self.program.template, *self.program.parked) if t and t["index"] == index), None)
-        return _profile_from_dict(found) if found else None
+        return _profile_from_dict(found) if found and not found.get("stale") else None
 
     def _replace_original(self, new: HeliaLuxProfile) -> None:
         """A profile written on purpose is the new original, else the next night would undo it."""
@@ -676,7 +704,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
     async def _restore_parked(self) -> None:
         """Write the originals of the profiles not running today back to the lamp."""
         prog = self.program
-        for raw in list(prog.parked):
+        for raw in [t for t in prog.parked if not t.get("stale")]:
             original = _profile_from_dict(raw)
             current: HeliaLuxProfile = await self._command(self.client.profile(original.index))
             await self._command(self.client.save_profile(original, expected_times=current.times))
@@ -712,6 +740,9 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             return
         prog = self.program
         index = self.data.status.profile_index
+        originals = [t for t in (prog.template, *prog.parked) if t and not t.get("stale")]
+        prog.restore_due = bool(originals) and not (prog.sun_on or prog.acclim_on)  # before the first request
+        self._save()
         if read is None:
             fetched: HeliaLuxProfile = await self._command(self.client.profile(index))
             read = fetched
@@ -725,6 +756,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
                 self._save()
                 self.async_set_updated_data(replace(self.data, profile=template))
             await self._restore_parked()
+            prog.restore_due = False
+            self._save()
             return
         base = template or current
         if template is None:
@@ -783,7 +816,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
     @callback
     def _nightly(self, _now: datetime) -> None:
         prog = self.program
-        if prog.sun_on or prog.acclim_on:
+        if prog.sun_on or prog.acclim_on or prog.restore_due:
             finished = prog.acclim_on and self.acclimatization_factor() >= 1
             self.config_entry.async_create_background_task(self.hass, self._safe_program(finished), f"{DOMAIN} nightly")
 
@@ -794,10 +827,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         try:
             await self._apply_program()
         except HomeAssistantError as err:
-            if finished:
-                prog.acclim_on = True  # the originals are not back in the lamp yet: finished again the next night
+            # Not lost: the next night tries again, originals still to be written back included (`restore_due`).
             _LOGGER.warning("%s: profile not recalculated overnight: %s", self.tank_name, err)
-            return
         if finished:
             self._note("acclimatization finished, full brightness")
             self._save()
@@ -907,3 +938,13 @@ def _hhmm(minutes: int) -> str:
 
 def _mix(a: tuple[int, ...], b: tuple[int, ...], f: float) -> tuple[int, ...]:
     return tuple(round(x + (y - x) * f) for x, y in zip(a, b, strict=False))
+
+
+def _on_the_way(levels: tuple[int, ...], start: tuple[int, ...], target: tuple[int, ...]) -> bool:
+    """These levels are a step of the transition from start to target (rounding: 1 % per channel)."""
+    largest = max(range(len(target)), key=lambda i: abs(target[i] - start[i]))
+    if len(levels) != len(target) or target[largest] == start[largest]:
+        return levels == target
+    done = (levels[largest] - start[largest]) / (target[largest] - start[largest])
+    way = zip(levels, _mix(start, target, done), strict=True)
+    return 0 <= done <= 1 and all(abs(have - step) <= 1 for have, step in way)

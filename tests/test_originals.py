@@ -7,9 +7,12 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 import pytest
 
 from custom_components.helialux.const import DOMAIN
+from custom_components.helialux.coordinator import _profile_to_dict
 
 from .conftest import FakeLamp
 
@@ -35,7 +38,6 @@ async def day(hass: HomeAssistant, freezer: FrozenDateTimeFactory, lamp: FakeLam
     """The next day with this profile: polled after midnight, recalculated at 03:05."""
     from datetime import timedelta
 
-    from homeassistant.util import dt as dt_util
     from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
     lamp.prof_num = slot
@@ -149,4 +151,61 @@ async def test_restore_retried_the_next_night(
     assert hass.states.get(ACCLIM).state in ("off", "unavailable")
     lamp.offline = False
     await day(hass, freezer, lamp, WEEKDAY)
+    assert lamp.profiles == original
+
+
+async def test_failed_switch_off_is_made_up_for(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory
+):
+    """Switched off while the lamp is away: an error now, the originals of all profiles the next night."""
+    original = deepcopy(lamp.profiles)
+    await call(hass, "switch", "turn_on", ACCLIM)
+    await day(hass, freezer, lamp, WEEKEND)
+    lamp.offline = True
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "switch", "turn_off", ACCLIM)
+    lamp.offline = False
+    assert await hass.config_entries.async_reload(on_profile.entry_id)
+    await hass.async_block_till_done()
+    await day(hass, freezer, lamp, WEEKEND)
+    assert lamp.profiles == original
+    assert on_profile.runtime_data.program.restore_due is False
+
+
+async def test_week_day_of_today_is_dimmed_right_away(hass: HomeAssistant, on_profile, lamp: FakeLamp):
+    await call(hass, "switch", "turn_on", ACCLIM)
+    await on_profile.runtime_data.async_set_week_day(2, WEEKEND)  # the fake lamp's day is a Wednesday
+    assert lamp.prof_num == WEEKEND and white(lamp, WEEKEND) == 32
+
+
+async def test_leftover_of_older_version_is_not_written_back(
+    hass: HomeAssistant, on_profile, lamp: FakeLamp, freezer: FrozenDateTimeFactory
+):
+    """An older version could leave an original behind with both off. The profile may be repaired by now: hands off."""
+    c = on_profile.runtime_data
+    c.program.template = _profile_to_dict(await c.client.profile(WEEKDAY))
+    assert await hass.config_entries.async_reload(on_profile.entry_id)
+    await hass.async_block_till_done()
+    c = on_profile.runtime_data
+    lamp.profiles[WEEKDAY]["CH"][0] = [round(v * 0.3) for v in lamp.profiles[WEEKDAY]["CH"][0]]  # in the app
+    repaired = deepcopy(lamp.profiles)
+    assert max((await c.async_get_profile(f"P{WEEKDAY + 1}")).channels[0]) == white(lamp, WEEKDAY)
+    await day(hass, freezer, lamp, WEEKDAY)
+    await day(hass, freezer, lamp, WEEKEND)
+    await call(hass, "switch", "turn_on", SUN)
+    await call(hass, "switch", "turn_off", SUN)
+    assert lamp.profiles == repaired
+
+
+async def test_leftover_counts_again_when_its_profile_runs(hass: HomeAssistant, on_profile, lamp: FakeLamp):
+    """As in the older version: switched on and off with that profile active, the original comes back."""
+    original = deepcopy(lamp.profiles)
+    c = on_profile.runtime_data
+    c.program.template = _profile_to_dict(await c.client.profile(WEEKDAY))
+    lamp.profiles[WEEKDAY]["CH"] = [[v // 2 for v in ch] for ch in lamp.profiles[WEEKDAY]["CH"]]  # still dimmed
+    assert await hass.config_entries.async_reload(on_profile.entry_id)
+    await hass.async_block_till_done()
+    await call(hass, "switch", "turn_on", ACCLIM)
+    assert white(lamp, WEEKDAY) == 32
+    await call(hass, "switch", "turn_off", ACCLIM)
     assert lamp.profiles == original
