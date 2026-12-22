@@ -137,7 +137,7 @@
         "name": "Starthelderheid gewenning"
       },
       "acclim_weeks": {
-        "name": "Duur gewenning"
+        "name": "Duur gewenning (weken)"
       }
     },
     "switch": {

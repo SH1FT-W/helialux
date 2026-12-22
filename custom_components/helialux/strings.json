@@ -137,7 +137,7 @@
         "name": "Acclimatization start brightness"
       },
       "acclim_weeks": {
-        "name": "Acclimatization duration"
+        "name": "Acclimatization duration (weeks)"
       }
     },
     "switch": {

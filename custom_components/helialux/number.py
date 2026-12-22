@@ -57,7 +57,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             ProgramNumber(coordinator, "acclim_start", 10, 100, PERCENTAGE),
-            ProgramNumber(coordinator, "acclim_weeks", 1, 12, UnitOfTime.WEEKS),
+            ProgramNumber(coordinator, "acclim_weeks", 1, 12, None),  # "weeks" is in the name, HA would show "w"
         ]
     )
 
@@ -120,7 +120,7 @@ class ProgramNumber(HeliaLuxEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
     _attr_native_step = 1
 
-    def __init__(self, coordinator: HeliaLuxCoordinator, key: str, low: int, high: int, unit: str) -> None:
+    def __init__(self, coordinator: HeliaLuxCoordinator, key: str, low: int, high: int, unit: str | None) -> None:
         super().__init__(coordinator, key)
         self._attr_native_min_value, self._attr_native_max_value = low, high
         self._attr_native_unit_of_measurement = unit

@@ -137,7 +137,7 @@
         "name": "Luminosité de départ de l'acclimatation"
       },
       "acclim_weeks": {
-        "name": "Durée de l'acclimatation"
+        "name": "Durée de l'acclimatation (semaines)"
       }
     },
     "switch": {

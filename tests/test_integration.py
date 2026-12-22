@@ -621,6 +621,8 @@ async def test_acclimatization(hass: HomeAssistant, setup, lamp: FakeLamp, freez
     )
     await hass.async_block_till_done()
     assert p["CH"][0][2] == 50  # Weiß am Tag: 100 % × 50 %
+    weeks = hass.states.get("number.trigon_190_acclim_weeks").attributes
+    assert weeks["friendly_name"].endswith("(Wochen)") and "unit_of_measurement" not in weeks  # HA would show "w"
     assert hass.states.get("switch.trigon_190_acclimatization").attributes["factor_percent"] == 50
     for _ in range(8):
         await tick(hass, freezer, 86400)

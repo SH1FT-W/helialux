@@ -7,6 +7,7 @@
 - Picking another profile during acclimatization dims it right away instead of running it at full brightness until the next night.
 - If the lamp is unreachable in the last night of the acclimatization, the original profile is written back the next night. Before, the lamp stayed slightly dimmed.
 - Smaller database: the curve attribute of the profile sensor and `last_success` of the reachable sensor are no longer written to the recorder history (about a tenth of the previous attribute data). They still show on the entities.
+- The acclimatization duration says "(weeks)" in its name instead of showing the bare unit "w". The entity ID stays the same.
 
 ## 26.12.3 – 20.12.2026
 
