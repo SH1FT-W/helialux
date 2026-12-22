@@ -863,3 +863,57 @@ async def test_set_profile_bad_name_is_readable(hass: HomeAssistant, setup, lamp
         )
     assert "regular expression" not in str(err.value)
     assert "&" in str(err.value)
+
+
+async def test_fade_continues_after_restart(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
+    """A long evening fade and Home Assistant restarts halfway: the light still goes off, not dim all night."""
+    before = list(lamp.levels)
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHT, "transition": 3600}, blocking=True)
+    for _ in range(50):
+        await tick(hass, freezer, 37)
+    halfway = lamp.levels[0]
+    assert 40 < halfway < 60
+    assert await hass.config_entries.async_reload(setup.entry_id)
+    await hass.async_block_till_done()
+    assert halfway - 5 < lamp.levels[0] <= halfway
+    for _ in range(60):
+        await tick(hass, freezer, 40)
+    assert lamp.levels == [0, 0, 0, 0]
+    await turn_on(hass)
+    assert lamp.levels == before
+
+
+async def test_fade_over_while_restarting(hass: HomeAssistant, setup, lamp: FakeLamp, freezer):
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHT, "transition": 600}, blocking=True)
+    assert await hass.config_entries.async_unload(setup.entry_id)
+    freezer.tick(3600)
+    assert await hass.config_entries.async_setup(setup.entry_id)
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 1)
+    assert lamp.levels == [0, 0, 0, 0]
+
+
+@pytest.mark.parametrize("what", ["levels", "daytime", "profile"])
+async def test_change_on_lamp_beats_stored_fade(hass: HomeAssistant, setup, lamp: FakeLamp, freezer, what: str):
+    """Changed in the app while Home Assistant was down: that stays. The own profile after a profile button too."""
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHT, "transition": 600}, blocking=True)
+    if what == "profile":
+        await hass.services.async_call(
+            "button", "press", {"entity_id": "button.trigon_190_resume_profile"}, blocking=True
+        )
+    assert await hass.config_entries.async_unload(setup.entry_id)
+    if what == "levels":
+        lamp.levels = [7, 7, 7, 7]
+    if what == "daytime":
+        lamp.tsim, lamp.csim = True, False
+    kept = (list(lamp.levels), lamp.tsim, lamp.csim)
+    assert await hass.config_entries.async_setup(setup.entry_id)
+    await hass.async_block_till_done()
+    for _ in range(4):
+        await tick(hass, freezer, 200)
+    assert (list(lamp.levels), lamp.tsim, lamp.csim) == kept
+
+
+@pytest.mark.parametrize("bad", ["x", {}, {"levels": "x", "until": "2026-01-01T00:00:00+00:00"}, {"levels": [1] * 4}])
+async def test_broken_fade_data_is_ignored(hass: HomeAssistant, setup, bad: object):
+    assert setup.runtime_data._stored_fade(bad) is None

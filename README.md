@@ -62,7 +62,7 @@ IDs for a tank named "Trigon 190". Names are in English, German, Dutch and Frenc
 
 | Entity | Shows |
 |:--|:--|
-| `light.trigon_190_light` | The lamp as RGBW with absolute channel values, brightness and `transition`. Switching on brings back the last mix. |
+| `light.trigon_190_light` | The lamp as RGBW with absolute channel values, brightness and `transition` (goes on after a restart of Home Assistant). Switching on brings back the last mix. |
 | `number.trigon_190_white`, `_blue`, `_green`, `_red` | One channel each, 0 to 100 %. Lamps with fewer channels get fewer sliders. |
 | `switch.trigon_190_manual_color_simulation` | On = Home Assistant decides the colour, off = the lamp's profile. |
 | `button.trigon_190_resume_profile` | Ends the manual colour (or daytime simulation): the lamp follows its own profile again, also after a lamp restart lost the colour. |

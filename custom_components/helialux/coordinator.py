@@ -189,6 +189,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._profiles_at: datetime | None = None
         self._last_command: datetime | None = None
         self._fade: asyncio.Task[None] | None = None
+        self._fade_goal: tuple[tuple[int, ...], datetime] | None = None  # target and end of a running transition
+        self._fade_resume = False  # a restart interrupted it: go on after the first poll
         self._maintaining = False
         self._last_restore: datetime | None = None
         self._adopt_on_first_status = False
@@ -207,6 +209,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self.daytime_duration_h = float(stored.get("daytime_duration_h", 1.0))
         self.keep_manual = bool(stored.get("keep_manual", True))
         self.program = ProgramSettings.from_dict(stored.get("program") or {})
+        self._fade_goal = self._stored_fade(stored.get("fade"))
+        self._fade_resume = self._fade_goal is not None
         self.config_entry.async_on_unload(async_track_time_change(self.hass, self._nightly, hour=3, minute=5, second=0))
         if weather := self.config_entry.options.get(CONF_WEATHER):
             # Rückrufe müssen @callback sein – sonst führt HA sie in einem Hilfs-Thread aus
@@ -230,7 +234,20 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             "daytime_duration_h": self.daytime_duration_h,
             "keep_manual": self.keep_manual,
             "program": self.program.as_dict(),
+            "fade": {"levels": list(self._fade_goal[0]), "until": self._fade_goal[1].isoformat()}
+            if self._fade_goal
+            else None,
         }
+
+    @staticmethod
+    def _stored_fade(data: Any) -> tuple[tuple[int, ...], datetime] | None:
+        """Target and end of a transition that was running when Home Assistant stopped."""
+        if not isinstance(data, dict):
+            return None
+        levels, until = data.get("levels"), dt_util.parse_datetime(str(data.get("until") or ""))
+        if not isinstance(levels, list) or until is None or until.tzinfo is None:
+            return None
+        return tuple(int(v) for v in levels), until
 
     # --- Abfrage -------------------------------------------------------------------------------------
 
@@ -320,6 +337,10 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
     def _schedule_maintain(self, data: HeliaLuxData) -> None:
         if self._maintaining or (self._fade and not self._fade.done()):
             return
+        if self._fade_resume:
+            self._resume_fade(data.status)
+            if self._fade is not None and not self._fade.done():
+                return
         # Schon hier belegen: zwei Abfragen kurz nacheinander starten sonst zwei Halte-Läufe, bevor einer läuft.
         self._maintaining = True
         self.config_entry.async_create_background_task(self.hass, self._maintain(data), f"{DOMAIN} maintain")
@@ -433,6 +454,27 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         if self._fade and not self._fade.done():
             self._fade.cancel()
         self._fade = None
+        self._fade_goal, self._fade_resume = None, False
+
+    @callback
+    def _resume_fade(self, status: HeliaLuxStatus) -> None:
+        """Go on with a transition a restart interrupted, for the time left (none left: straight to the target)."""
+        self._fade_resume = False
+        want = self.desired
+        if status.color_simulation:
+            changed = status.levels != want.levels
+        else:
+            changed = status.daytime_simulation or not self.keep_manual  # the profile may run again
+        if self._fade_goal is None or want.mode != MODE_MANUAL or changed:
+            self._fade_goal = None  # changed on the lamp meanwhile: that stays
+            return
+        target, until = self._fade_goal
+        left = max(0.0, (until - dt_util.utcnow()).total_seconds())
+        largest = max((abs(t - c) for t, c in zip(target, status.levels, strict=False)), default=0)
+        steps = max(1, min(int(left / FADE_MIN_GAP), largest))
+        self._fade = self.config_entry.async_create_background_task(
+            self.hass, self._run_fade(status.levels, target, steps, left / steps, done=0), f"{DOMAIN} transition"
+        )
 
     async def async_set_levels(self, levels: tuple[int, ...], transition: float | None = None) -> None:
         """Kanäle (0–100 %) setzen, optional weich über `transition` Sekunden."""
@@ -451,13 +493,17 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             self.desired.last_on = target
         await self._command(self._write(first, step=True))
         if steps > 1:
+            self._fade_goal = (levels, dt_util.utcnow() + timedelta(seconds=transition - transition / steps))
+            self._save()
             self._fade = self.config_entry.async_create_background_task(
                 self.hass, self._run_fade(current, levels, steps, transition / steps), f"{DOMAIN} transition"
             )
 
-    async def _run_fade(self, start: tuple[int, ...], target: tuple[int, ...], steps: int, gap: float) -> None:
-        last = _mix(start, target, 1 / steps)
-        for i in range(2, steps + 1):
+    async def _run_fade(
+        self, start: tuple[int, ...], target: tuple[int, ...], steps: int, gap: float, done: int = 1
+    ) -> None:
+        last = _mix(start, target, done / steps)
+        for i in range(done + 1, steps + 1):
             await self._sleep(gap)
             step = _mix(start, target, i / steps)
             if step == last:
@@ -472,6 +518,10 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
                 await self._write(target, step=True)
             except HeliaLuxError as err:
                 _LOGGER.warning("%s: target of the transition not set: %s", self.tank_name, err)
+                self._fade_resume = True  # once more after the next poll
+                return
+        self._fade_goal = None
+        self._save()
 
     async def async_set_channel(self, index: int, value: int) -> None:
         """Einen Kanal (0 = Weiß, 1 = Blau, 2 = Grün, 3 = Rot) setzen, die anderen bleiben."""
@@ -839,7 +889,9 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             ) from err
 
     async def async_shutdown(self) -> None:
+        goal = self._fade_goal
         self._cancel_fade()
+        self._fade_goal = goal  # stored, the transition goes on after the restart
         await self._store.async_save(self._snapshot())  # nicht auf das verzögerte Speichern warten (Neuladen)
         await super().async_shutdown()
 
