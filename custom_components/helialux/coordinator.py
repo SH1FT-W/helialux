@@ -696,6 +696,13 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
     def _replace_original(self, new: HeliaLuxProfile) -> None:
         """A profile written on purpose is the new original, else the next night would undo it."""
         prog, raw = self.program, _profile_to_dict(new)
+        if not (prog.sun_on or prog.acclim_on or prog.restore_due):
+            # Nothing is computed from originals: one left behind by an older version is out of date now.
+            if prog.template is not None and prog.template["index"] == new.index:
+                prog.template = None
+            prog.parked = [t for t in prog.parked if t["index"] != new.index]
+            self._save()
+            return
         if prog.template is not None and prog.template["index"] == new.index:
             prog.template = raw
         prog.parked = [raw if t["index"] == new.index else t for t in prog.parked]

@@ -209,3 +209,19 @@ async def test_leftover_counts_again_when_its_profile_runs(hass: HomeAssistant, 
     assert white(lamp, WEEKDAY) == 32
     await call(hass, "switch", "turn_off", ACCLIM)
     assert lamp.profiles == original
+
+
+@pytest.mark.parametrize("then", ["weeks", "clouds", "get"])
+async def test_set_profile_replaces_a_leftover(hass: HomeAssistant, on_profile, lamp: FakeLamp, then: str):
+    """Both off, a leftover of an older version, a new profile, then an edit in the app: the edit stays."""
+    c = on_profile.runtime_data
+    c.program.template = _profile_to_dict(await c.client.profile(WEEKDAY)) | {"stale": True}
+    await call(hass, DOMAIN, "set_profile", LIGHT, points=POINTS)
+    lamp.profiles[WEEKDAY]["CH"][0] = [20 if v else 0 for v in lamp.profiles[WEEKDAY]["CH"][0]]
+    if then == "weeks":
+        await call(hass, "number", "set_value", "number.trigon_190_acclim_weeks", value=5)
+    elif then == "clouds":
+        await c.async_set_clouds(1, 1)
+    else:
+        assert max((await c.async_get_profile(None)).channels[0]) == 20
+    assert white(lamp, WEEKDAY) == 20
