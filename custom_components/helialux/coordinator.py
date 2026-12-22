@@ -117,6 +117,7 @@ class ProgramSettings:
     acclim_weeks: int = 4
     acclim_since: str | None = None
     template: dict[str, Any] | None = None  # Original-Profil, aus dem Sonne/Eingewöhnung täglich rechnen
+    parked: list[dict[str, Any]] = field(default_factory=list)  # originals of the profiles not running today
     weather_on: bool = False  # Wolken nach echtem Wetter
 
     def as_dict(self) -> dict[str, Any]:
@@ -535,6 +536,8 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         self._set_auto()
         self._profiles_at = None
         await self.async_refresh()
+        if self.program.sun_on or self.program.acclim_on:
+            await self._apply_program()  # not at full brightness until the next night
 
     async def async_set_daytime_simulation(self, on: bool, position_min: int, duration_min: int) -> None:
         self._cancel_fade()
@@ -569,7 +572,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_profiles")
         index = self.data.status.profile_index
         current = await self._command(self.client.profile(index))
-        base = self._template(index) or current
+        base = self._use_template(index) or current
         cur_i, cur_m = current.clouds
         i = cur_i if intensity is None else max(0, min(3, intensity))
         m = cur_m if motion is None else max(0, min(3, motion))
@@ -597,9 +600,39 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         share = min(1.0, max(0.0, days / max(1, prog.acclim_weeks * 7)))
         return (prog.acclim_start + (100 - prog.acclim_start) * share) / 100
 
-    def _template(self, index: int) -> HeliaLuxProfile | None:
-        tpl = self.program.template
-        return _profile_from_dict(tpl) if tpl and tpl.get("index") == index else None
+    def _use_template(self, index: int) -> HeliaLuxProfile | None:
+        """Original of this profile; one of another profile (week plan) is parked, never overwritten."""
+        prog = self.program
+        if prog.template is None or prog.template["index"] != index:
+            others = [t for t in (*prog.parked, prog.template) if t is not None]
+            prog.template = next((t for t in others if t["index"] == index), None)
+            prog.parked = [t for t in others if t["index"] != index]
+            self._save()
+        return _profile_from_dict(prog.template) if prog.template else None
+
+    def _original(self, index: int) -> HeliaLuxProfile | None:
+        """The profile before sun cycle and acclimatization, if they rewrote it."""
+        found = next((t for t in (self.program.template, *self.program.parked) if t and t["index"] == index), None)
+        return _profile_from_dict(found) if found else None
+
+    def _replace_original(self, new: HeliaLuxProfile) -> None:
+        """A profile written on purpose is the new original, else the next night would undo it."""
+        prog, raw = self.program, _profile_to_dict(new)
+        if prog.template is not None and prog.template["index"] == new.index:
+            prog.template = raw
+        prog.parked = [raw if t["index"] == new.index else t for t in prog.parked]
+        self._save()
+
+    async def _restore_parked(self) -> None:
+        """Write the originals of the profiles not running today back to the lamp."""
+        prog = self.program
+        for raw in list(prog.parked):
+            original = _profile_from_dict(raw)
+            current: HeliaLuxProfile = await self._command(self.client.profile(original.index))
+            await self._command(self.client.save_profile(original, expected_times=current.times))
+            prog.parked = [t for t in prog.parked if t["index"] != original.index]
+            self._save()
+            self._note(f"profile {original.name} back to the original")
 
     async def async_set_program(self, key: str, value: Any) -> None:
         """Einstellung ändern und das Profil der Lampe sofort neu rechnen."""
@@ -633,7 +666,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
             fetched: HeliaLuxProfile = await self._command(self.client.profile(index))
             read = fetched
         current = read
-        template = self._template(index)
+        template = self._use_template(index)
         if not (prog.sun_on or prog.acclim_on):
             if template is not None:
                 await self._command(self.client.save_profile(template, expected_times=current.times))
@@ -641,6 +674,7 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
                 prog.template = None
                 self._save()
                 self.async_set_updated_data(replace(self.data, profile=template))
+            await self._restore_parked()
             return
         base = template or current
         if template is None:
@@ -698,21 +732,26 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
 
     @callback
     def _nightly(self, _now: datetime) -> None:
-
         prog = self.program
-        finished = prog.acclim_on and self.acclimatization_factor() >= 1
+        if prog.sun_on or prog.acclim_on:
+            finished = prog.acclim_on and self.acclimatization_factor() >= 1
+            self.config_entry.async_create_background_task(self.hass, self._safe_program(finished), f"{DOMAIN} nightly")
+
+    async def _safe_program(self, finished: bool) -> None:
+        prog = self.program
         if finished:
             prog.acclim_on = False
-            self._note("acclimatization finished, full brightness")
-            self._save()
-        if prog.sun_on or prog.acclim_on or finished:
-            self.config_entry.async_create_background_task(self.hass, self._safe_program(), f"{DOMAIN} nightly")
-
-    async def _safe_program(self) -> None:
         try:
             await self._apply_program()
         except HomeAssistantError as err:
+            if finished:
+                prog.acclim_on = True  # the originals are not back in the lamp yet: finished again the next night
             _LOGGER.warning("%s: profile not recalculated overnight: %s", self.tank_name, err)
+            return
+        if finished:
+            self._note("acclimatization finished, full brightness")
+            self._save()
+            self.async_update_listeners()
 
     def profile_index(self, profile: str | None) -> int:
         """Profil per Name („My_Profile“, „Standard (P8)“) oder Platz („P8“, „8“); leer = heute aktives."""
@@ -734,7 +773,10 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         )
 
     async def async_get_profile(self, profile: str | None) -> HeliaLuxProfile:
-        return await self._command(self.client.profile(self.profile_index(profile)))
+        """The profile as written by the user, without the changes of sun cycle and acclimatization."""
+        index = self.profile_index(profile)
+        current: HeliaLuxProfile = await self._command(self.client.profile(index))
+        return self._original(index) or current
 
     async def async_save_profile(
         self, profile: str | None, points: list[dict[str, Any]], name: str | None = None
@@ -771,8 +813,11 @@ class HeliaLuxCoordinator(DataUpdateCoordinator[HeliaLuxData]):
         new = HeliaLuxProfile(index, name or current.name, tuple(times), channels, ci, cm)
         await self._command(self.client.save_profile(new, expected_times=current.times))
         self._note(f'profile P{index + 1} "{new.name}" saved ({len(times)} points)')
+        self._replace_original(new)
         self._profiles_at = None
         await self.async_refresh()
+        if (self.program.sun_on or self.program.acclim_on) and index == self.data.status.profile_index:
+            await self._apply_program()
         return new
 
     def set_keep_manual(self, on: bool) -> None:
