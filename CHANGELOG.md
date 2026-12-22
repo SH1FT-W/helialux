@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 26.12.5 – 22.12.2026
+
 - **Fix:** removing the lamp left the notice about its wrong clock under Repairs until the next restart. It now goes with it.
 
 ## 26.12.4 – 22.12.2026
