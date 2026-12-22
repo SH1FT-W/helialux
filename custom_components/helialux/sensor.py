@@ -126,6 +126,8 @@ async def async_setup_entry(
 
 class HeliaLuxSensor(HeliaLuxEntity, SensorEntity):
     _platform = "sensor"
+    # For charts of the current state; `profile_now` changes every minute and would store the whole curve each time.
+    _unrecorded_attributes = frozenset({"curve", "week", "available_profiles"})
     entity_description: HeliaLuxSensorDescription
 
     def __init__(self, coordinator: HeliaLuxCoordinator, description: HeliaLuxSensorDescription) -> None:

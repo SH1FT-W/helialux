@@ -6,6 +6,7 @@
 - **Fix:** a profile written with `helialux.set_profile` while sun cycle or acclimatization runs was undone the next night. It is now the new original and gets shifted and dimmed like the rest. `helialux.get_profile` returns the original.
 - Picking another profile during acclimatization dims it right away instead of running it at full brightness until the next night.
 - If the lamp is unreachable in the last night of the acclimatization, the original profile is written back the next night. Before, the lamp stayed slightly dimmed.
+- Smaller database: the curve attribute of the profile sensor and `last_success` of the reachable sensor are no longer written to the recorder history (about a tenth of the previous attribute data). They still show on the entities.
 
 ## 26.12.3 – 20.12.2026
 

@@ -25,6 +25,8 @@ class ReachableSensor(HeliaLuxEntity, BinarySensorEntity):
     _platform = "binary_sensor"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # New with every poll that changes anything: each one would be another attribute row in the recorder database.
+    _unrecorded_attributes = frozenset({"last_success"})
 
     @property
     def available(self) -> bool:

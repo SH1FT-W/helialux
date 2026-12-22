@@ -122,3 +122,12 @@ async def test_flows_refuse_while_old_version_installed(hass: HomeAssistant, lam
     assert result["reason"] == "old_version_installed"
     assert not lamp.posts
     assert not hass.config_entries.async_entries("helialux")
+
+
+def test_large_or_restless_attributes_are_not_recorded():
+    """`last_success` is new with every poll, `curve` is large and repeated for every value of `profile_now`."""
+    from custom_components.helialux.binary_sensor import ReachableSensor
+    from custom_components.helialux.sensor import HeliaLuxSensor
+
+    assert "last_success" in ReachableSensor._unrecorded_attributes
+    assert {"curve", "week", "available_profiles"} <= HeliaLuxSensor._unrecorded_attributes
