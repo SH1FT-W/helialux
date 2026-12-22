@@ -12,8 +12,10 @@
 <meta property="og:title" content="Juwel HeliaLux for Home Assistant">
 <meta property="og:description" content="Local control for the Juwel HeliaLux SmartControl aquarium light. Robust, complete, no cloud.">
 <meta property="og:image" content="https://sh1ft-w.github.io/helialux/images/readme-title-social.png">
-<link rel="icon" href="logo.png">
+<link rel="icon" href="logo-128.png">
 <!-- Shared SH1FT-W design, version 2 (tokens, Archivo, navigation, light/dark, DE/EN, the lanes) -->
+<link rel="preload" as="font" type="font/woff2" href="https://sh1ft-w.github.io/theme/v2/fonts/archivo-latin-wdth-italic.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="https://sh1ft-w.github.io/theme/v2/fonts/archivo-latin-wdth-normal.woff2" crossorigin>
 <link rel="stylesheet" href="https://sh1ft-w.github.io/theme/v2/theme.css">
 <script src="https://sh1ft-w.github.io/theme/v2/theme.js"></script>
 <style>
@@ -263,13 +265,14 @@ h1 em, h2 em { color: inherit !important; font-style: inherit; }
 .hero .s-lanes { margin: 0 calc(-1 * var(--gutter) - 14vw) 0 clamp(32px, 4vw, 56px); }
 .s-track b { color: #fff; font: italic 800 clamp(20px, 2.5vw, 34px)/1 var(--font); font-stretch: 116%; letter-spacing: -0.015em; white-space: nowrap; }
 @media (max-width: 900px) { .hero .wrap { grid-template-columns: 1fr; } .hero .s-lanes { margin: 8px calc(-1 * var(--gutter) - 8vw) 0 44px; } }
+@media (max-width: 359px) { .hero h1 { font-size: 36px; } .s-track b { font-size: 16px; } } /* long German words */
 </style>
 </head>
 <body>
 
 <div class="navwrap">
   <nav class="nav" aria-label="Site">
-    <a class="brand" href="#top"><img src="logo.png" alt="">HeliaLux</a>
+    <a class="brand" href="#top"><img src="logo-128.png" alt="" width="28" height="28">HeliaLux</a>
     <div class="nav-links">
       <a href="#new"><span class="en">New</span><span class="de">Neu</span></a>
       <a href="#features"><span class="en">Features</span><span class="de">Funktionen</span></a>
@@ -290,7 +293,7 @@ h1 em, h2 em { color: inherit !important; font-style: inherit; }
 <section class="hero" id="top">
   <div class="wrap">
     <div>
-      <img class="mark" src="logo.png" alt="" width="64" height="64">
+      <img class="mark" src="logo-128.png" alt="" width="64" height="64">
       <h1><span class="en">Your aquarium light, fully local.</span><span class="de">Dein Aquarienlicht, ganz lokal.</span></h1>
       <p class="lead reveal d2"><span class="en">HeliaLux talks to the Juwel HeliaLux SmartControl over its own web server: <strong>every channel as a slider, real transitions, profiles, clouds and a sun cycle</strong>, and it keeps the colour Home Assistant set. Robust, complete, no cloud.</span><span class="de">HeliaLux spricht mit der Juwel HeliaLux SmartControl über ihren eigenen Webserver: <strong>jeder Kanal als Schieberegler, echte Übergänge, Profile, Wolken und Sonnenverlauf</strong>, und sie hält die Farbe, die Home Assistant eingestellt hat. Robust, vollständig, ohne Cloud.</span></p>
       <div class="cta reveal d3">
@@ -352,7 +355,7 @@ h1 em, h2 em { color: inherit !important; font-style: inherit; }
     </div>
     <div class="reveal">
       <table class="tbl">
-        <thead><tr><th></th><th><span class="en">Where it lives</span><span class="de">Wo es liegt</span></th><th><span class="en">Without Home Assistant</span><span class="de">Ohne Home Assistant</span></th></tr></thead>
+        <thead><tr><th><span class="en">Setting</span><span class="de">Einstellung</span></th><th><span class="en">Where it lives</span><span class="de">Wo es liegt</span></th><th><span class="en">Without Home Assistant</span><span class="de">Ohne Home Assistant</span></th></tr></thead>
         <tbody>
           <tr><td><span class="en">Profile with up to 16 points, weekly plan</span><span class="de">Profil mit bis zu 16 Punkten, Wochenplan</span></td><td><span class="en">Saved in the lamp</span><span class="de">In der Lampe gespeichert</span></td><td><span class="en">Keeps running</span><span class="de">Läuft weiter</span></td></tr>
           <tr><td><span class="en">Clouds and cloud window</span><span class="de">Wolken und Wolken-Fenster</span></td><td><span class="en">Written into the active profile</span><span class="de">Ins aktive Profil geschrieben</span></td><td><span class="en">Keeps running</span><span class="de">Läuft weiter</span></td></tr>
@@ -515,7 +518,7 @@ h1 em, h2 em { color: inherit !important; font-style: inherit; }
 
 <footer>
   <div class="wrap">
-    <span class="brand"><img src="logo.png" alt="">HeliaLux</span>
+    <span class="brand"><img src="logo-128.png" alt="" width="28" height="28">HeliaLux</span>
     <nav>
       <a href="https://github.com/SH1FT-W/helialux#readme">README</a>
       <a href="https://github.com/SH1FT-W/helialux/blob/main/CHANGELOG.md">Changelog</a>
@@ -549,7 +552,7 @@ h1 em, h2 em { color: inherit !important; font-style: inherit; }
     function show(v) { if (v && el) el.textContent = 'Version ' + v; }
     fetch('https://raw.githubusercontent.com/SH1FT-W/helialux/main/custom_components/helialux/manifest.json', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j && j.version) show(String(j.version)); else throw 0; })
+      .then(function (j) { if (j && /^\d+\.\d+\.\d+$/.test(j.version)) show(String(j.version)); else throw 0; })
       .catch(function () {
         fetch('https://api.github.com/repos/SH1FT-W/helialux/releases/latest')
           .then(function (r) { return r.ok ? r.json() : null; })
